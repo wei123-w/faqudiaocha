@@ -1,0 +1,34 @@
+# -*- coding: utf-8 -*-
+"""程序主入口 — 带高级闪屏启动"""
+
+import sys
+import os
+from PyQt6.QtWidgets import QApplication
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QFont
+
+from src.ui.splash import SplashWidget
+from src.ui.widgets import MainWindow
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setStyle("Fusion")
+
+    # 全局字体
+    font = QFont("Microsoft YaHei", 13)
+    app.setFont(font)
+
+    # 创建主窗口（先不显示）
+    window = MainWindow()
+
+    # 显示闪屏，完成后自动显示主窗口
+    splash = SplashWidget()
+    splash.finished.connect(window.show)
+    splash.show()
+
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,632 @@
+# -*- coding: utf-8 -*-
+"""单个小班的录入卡片组件"""
+
+from PyQt6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea,
+    QFormLayout, QGroupBox, QPushButton, QHeaderView, QTableWidgetItem,
+    QMessageBox, QTabWidget, QAbstractItemView
+)
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QFont
+
+from src.ui.components.modern_widgets import (
+    ModernButton, ModernLineEdit, ModernComboBox,
+    ModernSpinBox, ModernDoubleSpinBox, DataTable, GhostButton
+)
+from src.ui.styles import C, RADIUS
+
+
+class SubcompCard(QFrame):
+    """单个小班的录入卡片"""
+    
+    data_changed = pyqtSignal()  # 数据变更信号
+    
+    def __init__(self, subcomp_id=1, data_manager=None, parent=None):
+        super().__init__(parent)
+        self.subcomp_id = subcomp_id
+        self.data_manager = data_manager
+        self._setup_ui()
+    
+    def _setup_ui(self):
+        self.setStyleSheet(f"""
+            QFrame {{
+                background: {C['surface']};
+                border: 1px solid {C['border']};
+                border-radius: {RADIUS['card']}px;
+            }}
+        """)
+        
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        
+        # 标题栏
+        header = self._build_header()
+        layout.addWidget(header)
+        
+        # 内容区
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(24, 16, 24, 16)
+        content_layout.setSpacing(16)
+        
+        # 标签页导航
+        self.tabs = QTabWidget()
+        self.tabs.setStyleSheet(f"""
+            QTabWidget::pane {{
+                border: none;
+                top: -1px;
+            }}
+            QTabBar::tab {{
+                background: {C['bg']};
+                color: {C['text_secondary']};
+                border: 1px solid {C['border']};
+                border-bottom: none;
+                padding: 8px 16px;
+                margin-right: 2px;
+                border-top-left-radius: {RADIUS['tab']}px;
+                border-top-right-radius: {RADIUS['tab']}px;
+                font-size: 12px;
+                font-weight: 500;
+            }}
+            QTabBar::tab:selected {{
+                background: {C['surface']};
+                color: {C['primary']};
+                border-bottom: 2px solid {C['primary']};
+                font-weight: 600;
+            }}
+            QTabBar::tab:hover:!selected {{
+                background: {C['primary_bg']};
+                color: {C['primary']};
+            }}
+        """)
+        
+        # 基础信息页
+        self.tab_basic = self._build_basic_tab()
+        self.tabs.addTab(self.tab_basic, "基础信息")
+        
+        # 检尺数据页
+        self.tab_survey = self._build_survey_tab()
+        self.tabs.addTab(self.tab_survey, "检尺数据")
+        
+        # 更新信息页
+        self.tab_update = self._build_update_tab()
+        self.tabs.addTab(self.tab_update, "更新信息")
+        
+        content_layout.addWidget(self.tabs)
+        
+        # 快捷操作按钮
+        btn_row = QHBoxLayout()
+        btn_row.addStretch()
+        
+        self.btn_prefill = GhostButton("预设径阶")
+        self.btn_prefill.clicked.connect(self.prefill_diameter_classes)
+        btn_row.addWidget(self.btn_prefill)
+        
+        self.btn_clear_row = GhostButton("清空表格")
+        self.btn_clear_row.clicked.connect(self.clear_table)
+        btn_row.addWidget(self.btn_clear_row)
+        
+        self.btn_add_row = ModernButton("+ 新增行", color=C["primary"])
+        self.btn_add_row.clicked.connect(lambda: self.table.insertRow(self.table.rowCount()))
+        btn_row.addWidget(self.btn_add_row)
+        
+        content_layout.addLayout(btn_row)
+        
+        layout.addWidget(content)
+        
+        # 底部状态栏
+        # 预填充检尺模板数据
+        self._fill_default_survey()
+        
+        self.status_bar = QLabel(f"小班 #{self.subcomp_id} | 已填充模板")
+        self.status_bar.setFixedHeight(28)
+        self.status_bar.setStyleSheet(f"""
+            QLabel {{
+                background: {C['bg']};
+                color: {C['text_muted']};
+                font-size: 11px;
+                padding: 0 12px;
+            }}
+        """)
+        layout.addWidget(self.status_bar)
+    
+    def _build_header(self):
+        """构建卡片标题栏"""
+        header = QFrame()
+        header.setFixedHeight(44)
+        header.setStyleSheet(f"""
+            QFrame {{
+                background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
+                    stop:0 {C['primary_bg']},
+                    stop:1 {C['surface']});
+                border-bottom: 1px solid {C['border']};
+                border-radius: {RADIUS['card']}px {RADIUS['card']}px 0 0;
+            }}
+        """)
+        
+        layout = QHBoxLayout(header)
+        layout.setContentsMargins(16, 0, 16, 0)
+        
+        # 序号标签
+        id_label = QLabel(f"小班 #{self.subcomp_id}")
+        id_label.setFont(QFont("Microsoft YaHei", 12, QFont.Weight.Bold))
+        id_label.setStyleSheet(f"color: {C['primary']};")
+        layout.addWidget(id_label)
+        
+        layout.addStretch()
+        
+        # 快捷按钮
+        self.btn_copy = GhostButton("复制")
+        self.btn_copy.setFixedHeight(30)
+        self.btn_copy.clicked.connect(self.copy_subcomp)
+        layout.addWidget(self.btn_copy)
+        
+        self.btn_delete = GhostButton("删除")
+        self.btn_delete.setFixedHeight(30)
+        self.btn_delete.setStyleSheet(f"""
+            QPushButton {{
+                color: {C['error']};
+                border-color: {C['error']};
+            }}
+            QPushButton:hover {{
+                background: {C['error']}22;
+            }}
+        """)
+        self.btn_delete.clicked.connect(self._confirm_delete)
+        layout.addWidget(self.btn_delete)
+        
+        return header
+    
+    def _build_basic_tab(self):
+        """构建基础信息表单"""
+        card = QFrame()
+        card.setStyleSheet(f"""
+            QFrame {{
+                background: {C['surface']};
+                border: 1px solid {C['border_light']};
+                border-radius: {RADIUS['panel']}px;
+            }}
+        """)
+        layout = QFormLayout(card)
+        layout.setContentsMargins(24, 16, 24, 16)
+        layout.setSpacing(12)
+        layout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        
+        self.inputs_basic = {
+            "县(林场)": ModernComboBox(),
+            "乡(分场)": ModernComboBox(),
+            "村(站)": ModernComboBox(),
+            "林班": ModernLineEdit("15"),
+            "小班号": ModernLineEdit("138"),
+            "小班面积(公顷)": ModernDoubleSpinBox(),
+            "林权证号": ModernLineEdit(),
+            "优势树种": ModernComboBox(),
+            "林种": ModernComboBox(),
+            "起源": ModernComboBox(),
+            "林龄": ModernSpinBox(),
+            "郁闭度": ModernDoubleSpinBox(),
+            "平均冠幅": ModernDoubleSpinBox(),
+            "散生木株数": ModernSpinBox(),
+            "散生木蓄积": ModernDoubleSpinBox(),
+            "采伐类型": ModernComboBox(),
+            "采伐次数": ModernSpinBox(),
+        }
+        
+        # 初始化下拉框
+        self.inputs_basic["县(林场)"].addItems(["田林县", "雅长林场", "钦廉林场", "六万林场"])
+        self.inputs_basic["县(林场)"].setEditable(True)
+        
+        self.townships = {
+            "乐里镇": ["乐里村", "新建村", "新昌村", "百花寨村", "新宁村", "风洞村", "文化村", "田平村", "弄平村", "启文村", "那光村", "那色村"],
+            "旧州镇": ["旧州村", "板坚村", "那度村", "平满村", "者务村", "平林村", "广龙村", "央白村", "平保村", "南合村", "板仰村", "示甫村", "徕周村", "者念村"],
+            "定安镇": ["定安村", "渭密村", "八新村", "那雄村", "那门村", "央荣村", "八来村", "常井村"],
+            "六隆镇": ["六隆村", "能良村", "太阳村", "央光村", "百怀村", "粉屯村", "小榄村", "门屯村", "中屯村", "供央村", "下维村", "平细村", "周马村", "板图村", "六功村"],
+            "浪平镇": ["浪平村", "弄阳村", "央村", "塘合村", "委贵村", "弄陀村", "西华村", "小坳村", "江洞村"],
+            "潞城瑶族乡": ["潞城村", "旺吉村", "红旗村", "营盘村", "丰厚村", "八洞村", "平板村", "弄读村", "各烟村", "丰防村", "渭祥村", "平合村", "三瑶村"],
+            "利周瑶族乡": ["和平村", "平布村", "亮福村", "百达村", "爱善村", "福祥村", "囊老村", "老山村", "凡昌村"],
+            "平塘乡": ["龙果怀村", "兴六村", "平塘村", "同祥村", "茅草坪村", "龙歪村", "毛坡田村", "渭各村", "六池村", "平吉村"],
+            "八桂瑶族乡": ["八桂村", "八高村", "八江村", "平六村", "八修村", "渭标村", "六丹村", "弄瓦村", "果卜村", "者达村", "岩林村", "谭合村"],
+            "八渡瑶族乡": ["那囊村", "六章村", "那利村", "东朋村", "八渡村", "博峨村", "合塘村", "六林村", "那骂村", "顶孟村", "者塘村"],
+            "那比乡": ["那比村", "六音村", "六帮村", "普农村", "那腊村"],
+            "高龙乡": ["者车村", "高郭村", "弄南村", "渭山村", "新寨村", "渭荣村", "达尧村"],
+            "百乐乡": ["百乐村", "板干村", "根标村", "八洞村"],
+            "者苗乡": ["者苗村", "者化村", "渭龙村", "八中村", "百隆村", "八亨村", "六恒村"],
+        }
+        self.inputs_basic["乡(分场)"].addItems(self.townships.keys())
+        self.inputs_basic["乡(分场)"].setEditable(True)
+        self.inputs_basic["乡(分场)"].currentTextChanged.connect(self._update_villages)
+        
+        self.inputs_basic["村(站)"].setEditable(True)
+        self._update_villages(self.inputs_basic["乡(分场)"].currentText())
+        
+        self.inputs_basic["优势树种"].addItems(["杉木", "松木", "桉树"])
+        self.inputs_basic["林种"].addItems(["一般用材林", "生态公益林", "经济林", "薪炭林", "特用林"])
+        self.inputs_basic["林种"].setEditable(True)
+        self.inputs_basic["起源"].addItems(["人工", "天然", "飞播"])
+        self.inputs_basic["起源"].setEditable(True)
+        self.inputs_basic["采伐类型"].addItems(["皆伐", "主伐", "抚育"])
+        self.inputs_basic["采伐次数"].setRange(1, 10)
+        self.inputs_basic["采伐次数"].setValue(1)
+        self.inputs_basic["小班面积(公顷)"].setRange(0, 1000)
+        self.inputs_basic["郁闭度"].setRange(0, 1.0)
+        self.inputs_basic["郁闭度"].setSingleStep(0.1)
+        self.inputs_basic["平均冠幅"].setRange(0, 50)
+        self.inputs_basic["平均冠幅"].setSingleStep(0.1)
+        self.inputs_basic["平均冠幅"].setSuffix(" m")
+        self.inputs_basic["散生木株数"].setRange(0, 99999)
+        self.inputs_basic["散生木蓄积"].setRange(0, 99999)
+        self.inputs_basic["散生木蓄积"].setDecimals(4)
+        self.inputs_basic["散生木蓄积"].setSuffix(" m³")
+        
+        # 连接变更信号
+        for widget in self.inputs_basic.values():
+            if isinstance(widget, ModernComboBox):
+                widget.currentTextChanged.connect(self._on_data_changed)
+            elif isinstance(widget, ModernSpinBox):
+                widget.valueChanged.connect(self._on_data_changed)
+            elif isinstance(widget, ModernDoubleSpinBox):
+                widget.valueChanged.connect(self._on_data_changed)
+            elif isinstance(widget, ModernLineEdit):
+                widget.textChanged.connect(self._on_data_changed)
+        
+        for label, widget in self.inputs_basic.items():
+            layout.addRow(f"<b>{label}</b>", widget)
+        
+        return card
+    
+    def _build_survey_tab(self):
+        """构建检尺数据表格"""
+        card = QFrame()
+        card.setStyleSheet(f"""
+            QFrame {{
+                background: {C['surface']};
+                border: 1px solid {C['border_light']};
+                border-radius: {RADIUS['panel']}px;
+            }}
+        """)
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(10)
+        
+        # 标准地面积
+        info_row = QHBoxLayout()
+        info_row.addWidget(QLabel("<b>标准地面积（平方米）:</b>"))
+        self.inp_plot_area = ModernDoubleSpinBox()
+        self.inp_plot_area.setRange(0, 10000)
+        self.inp_plot_area.setValue(600)
+        self.inp_plot_area.setSuffix(" m²")
+        info_row.addWidget(self.inp_plot_area)
+        info_row.addStretch()
+        layout.addLayout(info_row)
+        
+        # 表格 — 13列（标准地面积在表格上方已有输入框）
+        self.table = DataTable()
+        self.table.setColumnCount(13)
+        self.table.setHorizontalHeaderLabels([
+            "标准地号", "检尺树种", "径阶(cm)", "检尺类型",
+            "用材株数", "半用材株数", "薪材株数",
+            "胸径1", "树高1", "胸径2", "树高2", "胸径3", "树高3"
+        ])
+        self.table.setRowCount(20)
+        # 不拉伸列宽，允许横向滚动
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        # 设置合理的默认列宽（充分利用右侧空间）
+        col_defaults = [80, 100, 90, 90, 85, 85, 85, 75, 75, 75, 75, 75, 75]
+        for i, w in enumerate(col_defaults):
+            self.table.setColumnWidth(i, w)
+        layout.addWidget(self.table)
+        
+        return card
+    
+    def _build_update_tab(self):
+        """构建更新信息表单"""
+        card = QFrame()
+        card.setStyleSheet(f"""
+            QFrame {{
+                background: {C['surface']};
+                border: 1px solid {C['border_light']};
+                border-radius: {RADIUS['panel']}px;
+            }}
+        """)
+        layout = QFormLayout(card)
+        layout.setContentsMargins(24, 16, 24, 16)
+        layout.setSpacing(12)
+        
+        self.inputs_update = {
+            "更新等级": ModernComboBox(),
+            "更新方式": ModernComboBox(),
+            "更新树种": ModernComboBox(),
+            "更新时间": ModernLineEdit(),
+        }
+        self.inputs_update["更新等级"].addItems(["良", "合格", "不合格"])
+        self.inputs_update["更新方式"].addItems(["人工", "天然", "人工促进天然"])
+        self.inputs_update["更新树种"].addItems(["杉木", "松木", "桉树"])
+        
+        for widget in self.inputs_update.values():
+            if isinstance(widget, ModernComboBox):
+                widget.currentTextChanged.connect(self._on_data_changed)
+            elif isinstance(widget, ModernLineEdit):
+                widget.textChanged.connect(self._on_data_changed)
+        
+        for label, widget in self.inputs_update.items():
+            layout.addRow(f"<b>{label}</b>", widget)
+        
+        return card
+    
+    def _fill_default_survey(self):
+        """预填充标准径阶模板数据（使用广西田林实际数据）"""
+        self.table.setRowCount(0)
+        
+        # 列序: 标准地号, 检尺树种, 径阶, 检尺类型, 用材, 半用材, 薪材, 胸径1, 树高1, 胸径2, 树高2, 胸径3, 树高3
+        default_data = [
+            (1, "杉木", 6, "采伐", 5, 4, 0, "6.8", "8.5", "6.3", "8.6", "6.4", "8.1"),
+            (1, "杉木", 8, "采伐", 12, 7, 0, "8.9", "9.7", "8.8", "9.9", "8.1", "9.3"),
+            (1, "杉木", 10, "采伐", 16, 0, 0, "10.8", "10.6", "10.2", "10.8", "10.7", "10.8"),
+            (1, "杉木", 12, "采伐", 24, 0, 0, "12.6", "11.8", "12.9", "11.7", "12.3", "11.4"),
+            (1, "杉木", 14, "采伐", 19, 0, 0, "14.0", "12.5", "14.8", "12.2", "14.1", "12.6"),
+            (1, "杉木", 16, "采伐", 9, 0, 0, "16.9", "13.8", "16.1", "13.7", "16.8", "13.3"),
+            (1, "杉木", 18, "采伐", 3, 0, 0, "18.7", "14.5", "18.0", "14.6", "18.2", "14.8"),
+        ]
+        
+        for rd in default_data:
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            self.table.setItem(row, 0, QTableWidgetItem(str(rd[0])))   # 标准地号
+            self.table.setItem(row, 1, QTableWidgetItem(rd[1]))        # 检尺树种
+            self.table.setItem(row, 2, QTableWidgetItem(str(rd[2])))   # 径阶
+            self.table.setItem(row, 3, QTableWidgetItem(rd[3]))        # 检尺类型
+            self.table.setItem(row, 4, QTableWidgetItem(str(rd[4])))   # 用材株数
+            self.table.setItem(row, 5, QTableWidgetItem(str(rd[5])))   # 半用材株数
+            self.table.setItem(row, 6, QTableWidgetItem(str(rd[6])))   # 薪材株数
+            self.table.setItem(row, 7, QTableWidgetItem(rd[7]))        # 胸径1
+            self.table.setItem(row, 8, QTableWidgetItem(rd[8]))        # 树高1
+            self.table.setItem(row, 9, QTableWidgetItem(rd[9]))        # 胸径2
+            self.table.setItem(row, 10, QTableWidgetItem(rd[10]))      # 树高2
+            self.table.setItem(row, 11, QTableWidgetItem(rd[11]))      # 胸径3
+            self.table.setItem(row, 12, QTableWidgetItem(rd[12]))      # 树高3
+        
+        # 不触发 _on_data_changed，避免 status_bar 未定义
+        if hasattr(self, 'status_bar'):
+            self.status_bar.setText(f"小班 #{self.subcomp_id} | 已填充模板")
+    
+    def _update_villages(self, township):
+        """更新村庄下拉框"""
+        self.inputs_basic["村(站)"].clear()
+        if township in self.townships:
+            self.inputs_basic["村(站)"].addItems(self.townships[township])
+    
+    def _on_data_changed(self):
+        """数据变更时更新状态栏"""
+        self.status_bar.setText(f"小班 #{self.subcomp_id} | 已修改")
+        self.data_changed.emit()
+    
+    def prefill_diameter_classes(self):
+        """预设径阶（2-40cm）"""
+        self.table.setRowCount(0)
+        for d in range(2, 42, 2):
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            self.table.setItem(row, 0, QTableWidgetItem("1"))              # 标准地号
+            self.table.setItem(row, 1, QTableWidgetItem(""))               # 检尺树种
+            self.table.setItem(row, 2, QTableWidgetItem(str(d)))           # 径阶
+            self.table.setItem(row, 3, QTableWidgetItem(""))               # 检尺类型
+            for col in range(4, 7):
+                self.table.setItem(row, col, QTableWidgetItem("0"))        # 株数
+            for col in range(7, 13):
+                self.table.setItem(row, col, QTableWidgetItem(""))         # 胸径/树高
+        self._on_data_changed()
+    
+    def clear_table(self):
+        """清空检尺表格"""
+        self.table.setRowCount(0)
+        self._on_data_changed()
+    
+    def _confirm_delete(self):
+        """确认删除当前小班"""
+        reply = QMessageBox.question(
+            self, "确认删除",
+            f"确定要删除小班 #{self.subcomp_id} 吗？\n此操作不可恢复。",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self.deleteLater()
+    
+    def copy_subcomp(self):
+        """复制当前小班数据"""
+        data = self.gather_data()
+        if data:
+            # 返回数据供外部使用
+            return data
+        return None
+    
+    def gather_data(self):
+        """收集当前小班的完整数据"""
+        try:
+            print(f"[DEBUG] gather_data: 开始收集 subcomp_id={self.subcomp_id}")
+            basic = {}
+            for key, widget in self.inputs_basic.items():
+                if isinstance(widget, ModernLineEdit):
+                    basic[key] = widget.text()
+                elif isinstance(widget, ModernComboBox):
+                    basic[key] = widget.currentText()
+                elif isinstance(widget, (ModernSpinBox, ModernDoubleSpinBox)):
+                    basic[key] = widget.value()
+            
+            basic['plot_area'] = self.inp_plot_area.value()
+            basic['species'] = basic.get('优势树种', '杉木')
+            
+            # 收集检尺数据
+            survey = []
+            for i in range(self.table.rowCount()):
+                # 径阶在 col 2
+                d_item = self.table.item(i, 2)
+                if not d_item or not d_item.text().strip():
+                    continue
+                
+                d_text = d_item.text().strip()
+                try:
+                    std_id = (self.table.item(i, 0) or QTableWidgetItem("1")).text()
+                    # 检尺树种 (col 1) — 默认使用优势树种
+                    survey_species = (self.table.item(i, 1) or QTableWidgetItem("")).text().strip()
+                    if not survey_species:
+                        survey_species = basic.get('优势树种', '杉木')
+                    # 检尺类型 (col 3) — 默认"采伐"
+                    survey_type = (self.table.item(i, 3) or QTableWidgetItem("")).text().strip()
+                    if not survey_type:
+                        survey_type = "采伐"
+                    u_count = int((self.table.item(i, 4) or QTableWidgetItem("0")).text().strip() or 0)
+                    h_count = int((self.table.item(i, 5) or QTableWidgetItem("0")).text().strip() or 0)
+                    f_count = int((self.table.item(i, 6) or QTableWidgetItem("0")).text().strip() or 0)
+                    
+                    if u_count + h_count + f_count == 0:
+                        continue
+                    
+                    samples = []
+                    for col_offset in [7, 9, 11]:
+                        d_val = (self.table.item(i, col_offset) or QTableWidgetItem("")).text().strip()
+                        h_val = (self.table.item(i, col_offset+1) or QTableWidgetItem("")).text().strip()
+                        if d_val and h_val:
+                            try:
+                                samples.append((float(d_val), float(h_val)))
+                            except ValueError:
+                                pass
+                    
+                    survey.append({
+                        "标准地号": int(std_id),
+                        "径阶(cm)": float(d_text),
+                        "检尺树种": survey_species,
+                        "检尺类型": survey_type,
+                        "用材株数": u_count,
+                        "半用材株数": h_count,
+                        "薪材株数": f_count,
+                        "species": survey_species,
+                        "diameter_class": float(d_text),
+                        "count_used": u_count,
+                        "count_half": h_count,
+                        "count_fuel": f_count,
+                        "samples": samples,
+                    })
+                except ValueError:
+                    continue
+            
+            # 收集更新信息
+            update = {}
+            for key, widget in self.inputs_update.items():
+                if isinstance(widget, ModernLineEdit):
+                    update[key] = widget.text()
+                elif isinstance(widget, ModernComboBox):
+                    update[key] = widget.currentText()
+            
+            result = {
+                "id": self.subcomp_id,
+                "basic_info": basic,
+                "survey_data": survey,
+                "update_info": update
+            }
+            print(f"[DEBUG] gather_data: 返回 subcomp_id={self.subcomp_id}, 小班号={basic.get('小班号', '?')}, 径阶数={len(survey)}")
+            return result
+        except Exception as e:
+            print(f"收集数据错误: {e}")
+            import traceback
+            traceback.print_exc()
+            return None
+    
+    def fill_data(self, data):
+        """填充数据到表单"""
+        try:
+            print(f"[DEBUG] fill_data: card_id={self.subcomp_id}, 小班号={data.get('basic_info', {}).get('小班号', '?')}, 径阶数={len(data.get('survey_data', []))}")
+            basic = data.get("basic_info", {})
+            for key, widget in self.inputs_basic.items():
+                val = basic.get(key, "")
+                # 兼容 DBF 数据的 key 差异（县/林场 vs 县(林场)）
+                if not val:
+                    alt_key = key.replace("(", "/").replace(")", "")
+                    val = basic.get(alt_key, "")
+                if isinstance(widget, ModernLineEdit):
+                    widget.setText(str(val))
+                elif isinstance(widget, ModernComboBox):
+                    if val:
+                        index = widget.findText(str(val))
+                        if index >= 0:
+                            widget.setCurrentIndex(index)
+                        else:
+                            widget.setCurrentText(str(val))
+                elif isinstance(widget, (ModernSpinBox, ModernDoubleSpinBox)):
+                    try:
+                        widget.setValue(float(val))
+                    except:
+                        pass
+            
+            if 'plot_area' in basic:
+                self.inp_plot_area.setValue(float(basic['plot_area']))
+            
+            survey = data.get("survey_data", [])
+            self.table.setRowCount(0)
+            for r in survey:
+                row = self.table.rowCount()
+                self.table.insertRow(row)
+                std_id = r.get("标准地号", r.get("BZDH", 1))
+                d_class = r.get("径阶(cm)", r.get("JJ", ""))
+                survey_species = r.get("检尺树种", r.get("species", ""))
+                survey_type = r.get("检尺类型", "")
+                u_count = r.get("用材株数", r.get("YCZS", 0))
+                h_count = r.get("半用材株数", r.get("BYCZS", 0))
+                f_count = r.get("薪材株数", r.get("XCZS", 0))
+
+                def fmt_sample(v):
+                    if v is None or v == "" or v == 0 or v == 0.0 or str(v).strip() in ("0", "0.0"):
+                        return ""
+                    return str(v)
+
+                # 兼容两种样本存储方式：分列键 或 samples 列表
+                samples = r.get("samples", [])
+                if samples and len(samples) >= 1:
+                    d1 = fmt_sample(samples[0][0])
+                    h1 = fmt_sample(samples[0][1])
+                else:
+                    d1 = fmt_sample(r.get("胸径1", r.get("D1", "")))
+                    h1 = fmt_sample(r.get("树高1", r.get("H1", "")))
+                if samples and len(samples) >= 2:
+                    d2 = fmt_sample(samples[1][0])
+                    h2 = fmt_sample(samples[1][1])
+                else:
+                    d2 = fmt_sample(r.get("胸径2", r.get("D2", "")))
+                    h2 = fmt_sample(r.get("树高2", r.get("H2", "")))
+                if samples and len(samples) >= 3:
+                    d3 = fmt_sample(samples[2][0])
+                    h3 = fmt_sample(samples[2][1])
+                else:
+                    d3 = fmt_sample(r.get("胸径3", r.get("D3", "")))
+                    h3 = fmt_sample(r.get("树高3", r.get("H3", "")))
+                
+                self.table.setItem(row, 0, QTableWidgetItem(str(std_id)))       # 标准地号
+                self.table.setItem(row, 1, QTableWidgetItem(survey_species))    # 检尺树种
+                self.table.setItem(row, 2, QTableWidgetItem(str(d_class)))      # 径阶
+                self.table.setItem(row, 3, QTableWidgetItem(survey_type))       # 检尺类型
+                self.table.setItem(row, 4, QTableWidgetItem(str(u_count)))      # 用材株数
+                self.table.setItem(row, 5, QTableWidgetItem(str(h_count)))      # 半用材株数
+                self.table.setItem(row, 6, QTableWidgetItem(str(f_count)))      # 薪材株数
+                self.table.setItem(row, 7, QTableWidgetItem(d1))                # 胸径1
+                self.table.setItem(row, 8, QTableWidgetItem(h1))                # 树高1
+                self.table.setItem(row, 9, QTableWidgetItem(d2))                # 胸径2
+                self.table.setItem(row, 10, QTableWidgetItem(h2))               # 树高2
+                self.table.setItem(row, 11, QTableWidgetItem(d3))               # 胸径3
+                self.table.setItem(row, 12, QTableWidgetItem(h3))               # 树高3
+            
+            update = data.get("update_info", {})
+            for key, widget in self.inputs_update.items():
+                val = update.get(key, "")
+                if isinstance(widget, ModernLineEdit):
+                    widget.setText(str(val))
+                elif isinstance(widget, ModernComboBox):
+                    idx = widget.findText(str(val))
+                    if idx >= 0:
+                        widget.setCurrentIndex(idx)
+                    else:
+                        widget.setCurrentText(str(val))
+            
+            self.status_bar.setText(f"小班 #{self.subcomp_id} | 数据已加载")
+        except Exception as e:
+            print(f"填充数据错误: {e}")

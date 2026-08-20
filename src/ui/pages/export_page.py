@@ -1,0 +1,128 @@
+# -*- coding: utf-8 -*-
+"""报表导出页"""
+
+from PyQt6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QFileDialog, QMessageBox, QFrame
+)
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QFont
+
+from src.ui.components.modern_widgets import ModernButton, GhostButton, SecondaryButton
+from src.ui.styles import C, RADIUS
+
+
+class ExportWidget(QWidget):
+    def __init__(self, exporter, parent=None):
+        super().__init__(parent)
+        self.exporter = exporter
+        self._setup_ui()
+
+    def _setup_ui(self):
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(36, 24, 36, 24)
+        layout.setSpacing(20)
+
+        # 标题
+        title = QLabel("报表生成导出")
+        title.setFont(QFont("Microsoft YaHei", 20, QFont.Weight.Bold))
+        title.setStyleSheet(f"color: {C['text_primary']};")
+        layout.addWidget(title)
+
+        # 报表选择区
+        select_card = QFrame()
+        select_card.setStyleSheet(f"""
+            QFrame {{
+                background: {C['surface']};
+                border: 1px solid {C['border_light']};
+                border-radius: {RADIUS['card']}px;
+            }}
+        """)
+        select_layout = QVBoxLayout(select_card)
+        select_layout.setContentsMargins(20, 16, 20, 16)
+        select_layout.setSpacing(12)
+
+        lbl_select = QLabel("选择要导出的报表")
+        lbl_select.setFont(QFont("Microsoft YaHei", 13, QFont.Weight.Bold))
+        lbl_select.setStyleSheet(f"color: {C['text_primary']};")
+        select_layout.addWidget(lbl_select)
+
+        self.list_reports = QListWidget()
+        self.list_reports.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
+        reports = [
+            "《伐区调查及林木检尺登记簿》",
+            "《伐区调查设计汇总表（皆伐）》",
+            "《伐区调查设计按树种统计汇总表（皆伐）》",
+            "《林木每公顷蓄积量和出材量统计表》",
+        ]
+        for r in reports:
+            item = QListWidgetItem(r)
+            item.setCheckState(Qt.CheckState.Checked)
+            self.list_reports.addItem(item)
+
+        self.list_reports.setStyleSheet(f"""
+            QListWidget {{
+                background: {C['bg']};
+                border: 1px solid {C['border']};
+                border-radius: {RADIUS['panel']}px;
+                font-size: 12px;
+                padding: 4px;
+            }}
+            QListWidget::item {{
+                padding: 10px 12px;
+                border-radius: 4px;
+                margin: 2px 0;
+            }}
+            QListWidget::item:selected {{
+                background: {C['primary_bg']};
+                color: {C['primary']};
+            }}
+            QListWidget::item:hover {{
+                background: rgba(27,94,32,0.06);
+            }}
+        """)
+        select_layout.addWidget(self.list_reports)
+        layout.addWidget(select_card)
+
+        # 保存路径
+        path_card = QFrame()
+        path_card.setStyleSheet(f"""
+            QFrame {{
+                background: {C['surface']};
+                border: 1px solid {C['border_light']};
+                border-radius: {RADIUS['card']}px;
+            }}
+        """)
+        path_layout = QHBoxLayout(path_card)
+        path_layout.setContentsMargins(20, 14, 20, 14)
+        path_layout.setSpacing(12)
+
+        path_layout.addWidget(QLabel("保存路径:"))
+        self.lbl_path = QLabel(self.exporter.output_dir)
+        self.lbl_path.setStyleSheet(f"color: {C['blue']}; font-weight: bold; font-size: 12px;")
+        self.lbl_path.setWordWrap(True)
+        path_layout.addWidget(self.lbl_path)
+        path_layout.addStretch()
+
+        btn_path = GhostButton("更改路径")
+        btn_path.clicked.connect(self.change_export_path)
+        path_layout.addWidget(btn_path)
+        layout.addWidget(path_card)
+
+        # 操作按钮
+        btn_row = QHBoxLayout()
+        self.btn_preview = SecondaryButton("预览选中报表")
+        self.btn_export = ModernButton("导出选中报表", color=C["accent"])
+        btn_row.addStretch()
+        btn_row.addWidget(self.btn_preview)
+        btn_row.addWidget(self.btn_export)
+        layout.addLayout(btn_row)
+
+        layout.addStretch()
+
+    def change_export_path(self):
+        dir_path = QFileDialog.getExistingDirectory(self, "选择报表保存文件夹", self.exporter.output_dir)
+        if dir_path:
+            self.exporter.output_dir = dir_path
+            self.lbl_path.setText(dir_path)
+            QMessageBox.information(self, "路径已更改", f"报表导出路径已设置为:\n{dir_path}")

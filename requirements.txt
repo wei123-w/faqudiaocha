@@ -1,0 +1,9 @@
+PyQt6
+pandas
+openpyxl
+xlsxwriter
+reportlab
+dbfread
+dbf
+matplotlib
+pyinstaller

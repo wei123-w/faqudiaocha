@@ -1,0 +1,227 @@
+# -*- coding: utf-8 -*-
+"""数据录入页 - 支持多小班录入"""
+
+from PyQt6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea,
+    QFormLayout, QGroupBox, QPushButton, QHeaderView, QTableWidgetItem,
+    QMessageBox
+)
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QFont
+
+from src.ui.components.modern_widgets import (
+    ModernButton, ModernLineEdit, ModernComboBox,
+    ModernSpinBox, ModernDoubleSpinBox, DataTable, StepIndicator,
+    GhostButton
+)
+from src.ui.components.subcomp_manager import SubcompManager
+from src.ui.styles import C, RADIUS
+
+
+class DataEntryWidget(QWidget):
+    def __init__(self, data_manager, parent=None):
+        super().__init__(parent)
+        self.data_manager = data_manager
+        self.all_subcomps_data = []  # 存储所有小班的完整数据
+        self._setup_ui()
+    
+    def _setup_ui(self):
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        
+        # 顶部标题栏
+        title_bar = QFrame()
+        title_bar.setFixedHeight(50)
+        title_bar.setStyleSheet(f"""
+            QFrame {{
+                background: {C['surface']};
+                border-bottom: 1px solid {C['border']};
+            }}
+        """)
+        title_layout = QHBoxLayout(title_bar)
+        title_layout.setContentsMargins(24, 0, 24, 0)
+        
+        title = QLabel("数据录入")
+        title.setFont(QFont("Microsoft YaHei", 16, QFont.Weight.Bold))
+        title.setStyleSheet(f"color: {C['text_primary']};")
+        title_layout.addWidget(title)
+        
+        subtitle = QLabel("支持多小班连续录入，每个小班独立计算")
+        subtitle.setFont(QFont("Microsoft YaHei", 10))
+        subtitle.setStyleSheet(f"color: {C['text_muted']};")
+        title_layout.addWidget(subtitle)
+        
+        title_layout.addStretch()
+        
+        # 操作按钮
+        self.btn_import_dbf = GhostButton("导入DBF")
+        self.btn_import_dbf.setFixedHeight(34)
+        self.btn_import_dbf.clicked.connect(self.import_dbf)
+        title_layout.addWidget(self.btn_import_dbf)
+        
+        self.btn_import_excel = GhostButton("导入Excel")
+        self.btn_import_excel.setFixedHeight(34)
+        self.btn_import_excel.clicked.connect(self.import_excel)
+        title_layout.addWidget(self.btn_import_excel)
+        
+        layout.addWidget(title_bar)
+        
+        # 主内容区
+        main_scroll = QScrollArea()
+        main_scroll.setWidgetResizable(True)
+        main_scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
+        
+        main_content = QWidget()
+        main_layout = QVBoxLayout(main_content)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+        
+        # 小班管理器
+        self.subcomp_manager = SubcompManager()
+        main_layout.addWidget(self.subcomp_manager)
+        
+        main_scroll.setWidget(main_content)
+        layout.addWidget(main_scroll)
+        
+        # 底部操作栏
+        self._build_footer(layout)
+    
+    def _build_footer(self, parent_layout):
+        """构建底部操作栏"""
+        footer = QFrame()
+        footer.setFixedHeight(60)
+        footer.setStyleSheet(f"""
+            QFrame {{
+                background: {C['surface']};
+                border-top: 1px solid {C['border_light']};
+            }}
+        """)
+        footer_layout = QHBoxLayout(footer)
+        footer_layout.setContentsMargins(36, 10, 36, 10)
+        footer_layout.setSpacing(12)
+        
+        self.btn_clear = GhostButton("清空所有")
+        self.btn_save = ModernButton("保存数据", color=C["blue"])
+        self.btn_calc = ModernButton("一键精准计算", color=C["accent"])
+        
+        self.btn_clear.clicked.connect(self.clear_all)
+        self.btn_save.clicked.connect(self.save_data)
+        self.btn_calc.clicked.connect(self.perform_calculation)
+        
+        footer_layout.addWidget(self.btn_clear)
+        footer_layout.addStretch()
+        footer_layout.addWidget(self.btn_save)
+        footer_layout.addWidget(self.btn_calc)
+        
+        parent_layout.addWidget(footer)
+    
+    def import_dbf(self):
+        """从DBF文件导入（支持多小班）"""
+        from PyQt6.QtWidgets import QFileDialog
+        from src.core.data_manager import DataManager
+        
+        # 选择伐区小班数据文件
+        fqxbsj_path, _ = QFileDialog.getOpenFileName(
+            self, "选择伐区小班数据文件 (fqxbsj.dbf)", "", "DBF Files (*.dbf)"
+        )
+        if not fqxbsj_path:
+            return
+        
+        # 选择伐区样地数据文件
+        fqydsj_path, _ = QFileDialog.getOpenFileName(
+            self, "选择伐区样地数据文件 (fqydsj.dbf)", "", "DBF Files (*.dbf)"
+        )
+        if not fqydsj_path:
+            return
+        
+        try:
+            dm = DataManager()
+            result = dm.load_data_from_dbf(fqxbsj_path, fqydsj_path)
+            if result:
+                # result 是多小班列表，使用 fill_all_data 一次性填充所有小班
+                self.subcomp_manager.fill_all_data(result)
+                QMessageBox.information(self, "导入成功", f"成功导入 {len(result)} 个小班数据！")
+            else:
+                QMessageBox.warning(self, "导入失败", "未能从DBF文件中读取到有效数据。")
+        except Exception as e:
+            QMessageBox.critical(self, "错误", f"导入失败: {e}")
+            import traceback
+            traceback.print_exc()
+    
+    def import_excel(self):
+        """从Excel文件导入"""
+        from PyQt6.QtWidgets import QFileDialog
+        from src.core.data_manager import DataManager
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "选择Excel文件", "", "Excel Files (*.xlsx *.xls)"
+        )
+        if not file_path:
+            return
+        try:
+            dm = DataManager()
+            result = dm.load_data_from_excel(file_path)
+            if result:
+                # Excel 导入为单个小班，替换现有数据
+                self.subcomp_manager.fill_all_data([result])
+                QMessageBox.information(self, "导入成功", "Excel数据导入成功！")
+            else:
+                QMessageBox.warning(self, "导入失败", "未能从Excel文件中读取到有效数据。")
+        except Exception as e:
+            QMessageBox.critical(self, "错误", f"导入失败: {e}")
+            import traceback
+            traceback.print_exc()
+    
+    def gather_data_from_ui(self):
+        """收集所有小班数据"""
+        all_data = self.subcomp_manager.get_all_data()
+        return all_data
+    
+    def save_data(self):
+        """保存数据"""
+        all_data = self.gather_data_from_ui()
+        if not all_data:
+            QMessageBox.warning(self, "提示", "请先录入数据！")
+            return
+        
+        self.all_subcomps_data = all_data
+        QMessageBox.information(self, "成功", f"已保存 {len(all_data)} 个小班的数据！")
+    
+    def perform_calculation(self):
+        """执行计算"""
+        all_data = self.gather_data_from_ui()
+        print(f"[DEBUG] data_entry.perform_calculation: gather_data_from_ui 返回 {len(all_data)} 个小班")
+        if not all_data:
+            QMessageBox.warning(self, "提示", "请先录入数据！")
+            return
+        
+        # 通知主窗口进行计算
+        from PyQt6.QtWidgets import QApplication
+        main_win = QApplication.instance().activeWindow()
+        if main_win and hasattr(main_win, 'on_calculation_requested'):
+            main_win.on_calculation_requested(all_data)
+        else:
+            print(f"[DEBUG] data_entry.perform_calculation: 找不到 main_win 或 on_calculation_requested!")
+    
+    def clear_all(self):
+        """清空所有数据"""
+        reply = QMessageBox.question(
+            self, "确认清空",
+            "确定要清空所有数据吗？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self.subcomp_manager.clear_all()
+    
+    def fill_data(self, all_subcomps_data):
+        """填充多小班数据（兼容单数据和多数据）"""
+        if isinstance(all_subcomps_data, dict):
+            # 单个数据，包装成列表
+            all_subcomps_data = [all_subcomps_data]
+        elif not isinstance(all_subcomps_data, list):
+            all_subcomps_data = []
+        self.subcomp_manager.fill_all_data(all_subcomps_data)
+    
+    def get_subcomp_count(self):
+        """获取小班数量"""
+        return len(self.subcomp_manager.subcomps)
