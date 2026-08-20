@@ -1,9 +1,9 @@
-# Python
+# Python cache
 __pycache__/
 *.py[cod]
 *$py.class
-*.so
-.Python
+
+# Python
 build/
 develop-eggs/
 dist/
@@ -26,10 +26,6 @@ env/
 ENV/
 .venv/
 
-# PyQt / Qt
-*.pyc
-*.pyo
-
 # IDE
 .idea/
 .vscode/
@@ -38,23 +34,18 @@ ENV/
 *~
 .DS_Store
 
-# Data files
+# Data files (history JSON)
 data/*.json
 !data/.gitkeep
 
 # Reports output
 dist/reports/
 !dist/.gitkeep
-登记表.pdf
-汇总表.pdf
-汇总表2.pdf
-统计表.pdf
-
-# Build artifacts
-build_exe.py
-*.spec
-build/
 
 # Temporary
 *.tmp
 temp/
+
+# Local project tools (not needed in repo)
+.design-project/
+.workbuddy/
