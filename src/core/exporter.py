@@ -350,7 +350,7 @@ class Exporter:
                )
 
             # 重新设定表格列宽，总宽度 18.0cm，确保与上方文字完美对齐
-            col_widths = [1.0*cm, 1.3*cm, 1.6*cm, 0.9*cm, 1.0*cm, 1.0*cm, 1.3*cm, 1.0*cm, 0.8*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm]
+            col_widths = [1.0*cm, 1.3*cm, 1.6*cm, 0.9*cm, 1.0*cm, 1.0*cm, 1.3*cm, 1.0*cm, 0.9*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm]
             t = Table(table_data, colWidths=col_widths, repeatRows=3)
             t.setStyle(TableStyle([
                 ('FONTNAME', (0, 0), (-1, -1), 'NSimSun'),
