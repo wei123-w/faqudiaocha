@@ -350,7 +350,7 @@ class Exporter:
                )
 
             # 重新设定表格列宽，总宽度 18.0cm，确保与上方文字完美对齐
-            col_widths = [1.0*cm, 1.3*cm, 1.3*cm, 0.9*cm, 0.9*cm, 1.0*cm, 1.5*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm]
+            col_widths = [1.0*cm, 1.3*cm, 1.5*cm, 0.9*cm, 1.0*cm, 1.0*cm, 1.2*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm, 1.0*cm]
             t = Table(table_data, colWidths=col_widths, repeatRows=3)
             t.setStyle(TableStyle([
                 ('FONTNAME', (0, 0), (-1, -1), 'NSimSun'),
@@ -885,7 +885,7 @@ class Exporter:
 
             # 表头：第1行15列，"径阶"和"检尺类型"竖排以节省空间给检尺株数
             header = [
-                [ph("树种"), ph("径<br/>阶"), ph("检尺<br/>类型"), ph("平均"), "", ph("检尺株数"), "", "", ph("蓄积量"), "", "", ph("经济出材率%"), "", ph("经济出材量"), ""],
+                [ph("树种"), ph("径<br/>阶"), ph("检尺类型"), ph("平均"), "", ph("检尺株数"), "", "", ph("蓄积量"), "", "", ph("经济出材率%"), "", ph("经济出材量"), ""],
                 [ph(""), ph(""), ph(""), ph("胸径"), ph("树高"), ph("用材树"), ph("半用材树"), ph("薪材树"), ph("用材树"), ph("半用材树"), ph("薪材树"), ph("规格材"), ph("小材"), ph("规格材"), ph("小材")],
             ]
             table_data = header.copy()
