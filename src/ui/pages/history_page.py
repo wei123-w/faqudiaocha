@@ -3,7 +3,8 @@
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget,
-    QTableWidgetItem, QHeaderView, QLineEdit, QMessageBox, QFrame
+    QTableWidgetItem, QHeaderView, QLineEdit, QMessageBox, QFrame,
+    QCheckBox
 )
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont
@@ -60,12 +61,28 @@ class HistoryMgmtWidget(QWidget):
         search_row.addStretch()
         layout.addLayout(search_row)
 
+        # 全选工具行
+        select_row = QHBoxLayout()
+        self.chk_select_all = QCheckBox("全选")
+        self.chk_select_all.setFont(QFont("Microsoft YaHei", 12))
+        self.chk_select_all.toggled.connect(self._on_select_all_toggled)
+        self.lbl_selection_count = QLabel("已选 0 条")
+        self.lbl_selection_count.setStyleSheet(
+            f"color: {C['text_secondary']}; font-size: 12px;"
+        )
+        select_row.addWidget(self.chk_select_all)
+        select_row.addWidget(self.lbl_selection_count)
+        select_row.addStretch()
+        layout.addLayout(select_row)
+
         # 表格
         self.table = DataTable()
         self.table.setColumnCount(5)
         self.table.setHorizontalHeaderLabels(["时间", "树种", "林班", "小班号", "蓄积量(m³)"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.MultiSelection)
+        self.table.itemSelectionChanged.connect(self._update_selection_state)
         layout.addWidget(self.table)
 
         # 按钮行
@@ -104,6 +121,10 @@ class HistoryMgmtWidget(QWidget):
         query = self.search_input.text()
         history = self.data_manager.get_history_list(query)
         self.table.setRowCount(0)
+        self.chk_select_all.blockSignals(True)
+        self.chk_select_all.setChecked(False)
+        self.chk_select_all.blockSignals(False)
+        self.lbl_selection_count.setText("已选 0 条")
         for item in history:
             row = self.table.rowCount()
             self.table.insertRow(row)
@@ -126,10 +147,31 @@ class HistoryMgmtWidget(QWidget):
             self.table.item(row, 0).setData(Qt.ItemDataRole.UserRole, item)
 
     def get_selected_item(self):
-        row = self.table.currentRow()
-        if row >= 0:
-            return self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
-        return None
+        items = self.get_selected_items()
+        return items[0] if items else None
+
+    def get_selected_items(self):
+        """返回所有选中的历史记录"""
+        items = []
+        for index in self.table.selectionModel().selectedRows():
+            item = self.table.item(index.row(), 0)
+            if item is not None:
+                items.append(item.data(Qt.ItemDataRole.UserRole))
+        return items
+
+    def _on_select_all_toggled(self, checked):
+        if checked:
+            self.table.selectAll()
+        else:
+            self.table.clearSelection()
+
+    def _update_selection_state(self):
+        count = len(self.table.selectionModel().selectedRows())
+        self.lbl_selection_count.setText(f"已选 {count} 条")
+        all_selected = self.table.rowCount() > 0 and count == self.table.rowCount()
+        self.chk_select_all.blockSignals(True)
+        self.chk_select_all.setChecked(all_selected)
+        self.chk_select_all.blockSignals(False)
 
     def _on_edit_clicked(self):
         item = self.get_selected_item()

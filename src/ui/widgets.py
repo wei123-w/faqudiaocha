@@ -255,25 +255,38 @@ class MainWindow(QMainWindow):
         self.apply_history_item(item.data(Qt.ItemDataRole.UserRole))
 
     def load_from_history(self):
-        item = self.history_widget.get_selected_item()
-        if item:
-            self.apply_history_item(item)
-        else:
+        items = self.history_widget.get_selected_items()
+        if not items:
             QMessageBox.warning(self, "提示", "请先选中一条历史记录！")
+            return
+        if len(items) > 1:
+            QMessageBox.information(self, "提示", f"已选中 {len(items)} 条记录，将加载第一条。")
+        self.apply_history_item(items[0])
 
     def delete_history(self):
-        item = self.history_widget.get_selected_item()
-        if item:
-            reply = QMessageBox.question(
-                self, "确认删除",
-                f"确定要删除这条记录吗？\n{item['filename']}",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-            )
-            if reply == QMessageBox.StandardButton.Yes:
-                os.remove(os.path.join(self.data_manager.data_dir, item['filename']))
-                self.history_widget.refresh_history()
-                self.home_widget.refresh_recent()
-                self.home_widget.refresh_stats()
+        items = self.history_widget.get_selected_items()
+        if not items:
+            QMessageBox.warning(self, "提示", "请先选中要删除的历史记录！")
+            return
+        names = "\n".join(item['filename'] for item in items[:8])
+        if len(items) > 8:
+            names += f"\n... 等 {len(items)} 条"
+        reply = QMessageBox.question(
+            self, "确认删除",
+            f"确定要删除选中的 {len(items)} 条记录吗？\n{names}",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            for item in items:
+                file_path = os.path.join(self.data_manager.data_dir, item['filename'])
+                if os.path.exists(file_path):
+                    try:
+                        os.remove(file_path)
+                    except Exception as e:
+                        print(f"删除历史记录失败: {e}")
+            self.history_widget.refresh_history()
+            self.home_widget.refresh_recent()
+            self.home_widget.refresh_stats()
 
     def edit_history(self, item):
         """编辑历史记录：加载到录入页并记住原文件名，保存时覆盖旧记录"""
