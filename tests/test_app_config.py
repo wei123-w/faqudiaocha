@@ -158,3 +158,37 @@ class TestPathIntegration(unittest.TestCase):
         exporter.set_output_dir(new_dir)
         self.assertEqual(exporter.output_dir, new_dir)
         self.assertTrue(os.path.isdir(new_dir))
+
+
+class TestBackupMaintenance(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.config = AppConfig(base_dir=self.tmp.name)
+        self.data_dir = self.config.resolve_data_dir()
+        os.makedirs(self.data_dir, exist_ok=True)
+        with open(os.path.join(self.data_dir, "a.json"), "w", encoding="utf-8") as f:
+            f.write("{}")
+
+    def test_backup_and_restore(self):
+        zip_path = os.path.join(self.tmp.name, "backup.zip")
+        self.assertTrue(self.config.backup_history_to_zip(zip_path))
+        os.remove(os.path.join(self.data_dir, "a.json"))
+        self.assertTrue(self.config.restore_history_from_zip(zip_path))
+        self.assertTrue(os.path.exists(os.path.join(self.data_dir, "a.json")))
+
+    def test_restore_rejects_path_traversal(self):
+        zip_path = os.path.join(self.tmp.name, "bad.zip")
+        import zipfile
+        with zipfile.ZipFile(zip_path, "w") as zipf:
+            zipf.writestr("../outside.txt", "bad")
+        self.assertFalse(self.config.restore_history_from_zip(zip_path))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "outside.txt")))
+
+    def test_clear_history_removes_only_json(self):
+        with open(os.path.join(self.data_dir, "keep.txt"), "w", encoding="utf-8") as f:
+            f.write("keep")
+        count = self.config.clear_history()
+        self.assertEqual(count, 1)
+        self.assertTrue(os.path.exists(os.path.join(self.data_dir, "keep.txt")))
+        self.assertFalse(os.path.exists(os.path.join(self.data_dir, "a.json")))

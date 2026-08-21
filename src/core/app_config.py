@@ -253,6 +253,50 @@ class AppConfig:
         self.save_formulas(formulas)
         return formulas
 
+    def backup_history_to_zip(self, target_path):
+        data_dir = self.resolve_data_dir()
+        os.makedirs(data_dir, exist_ok=True)
+        try:
+            import zipfile
+            with zipfile.ZipFile(target_path, "w", zipfile.ZIP_DEFLATED) as zipf:
+                for root, _, files in os.walk(data_dir):
+                    for file in files:
+                        full_path = os.path.join(root, file)
+                        zipf.write(full_path, os.path.relpath(full_path, data_dir))
+            return True
+        except OSError:
+            return False
+
+    def restore_history_from_zip(self, source_path):
+        data_dir = self.resolve_data_dir()
+        os.makedirs(data_dir, exist_ok=True)
+        try:
+            import zipfile
+            data_root = os.path.normpath(data_dir)
+            with zipfile.ZipFile(source_path, "r") as zipf:
+                for info in zipf.infolist():
+                    target = os.path.normpath(os.path.join(data_root, info.filename))
+                    if target != data_root and not target.startswith(data_root + os.sep):
+                        return False
+                zipf.extractall(data_dir)
+            return True
+        except (OSError, zipfile.BadZipFile):
+            return False
+
+    def clear_history(self):
+        data_dir = self.resolve_data_dir()
+        if not os.path.isdir(data_dir):
+            return 0
+        count = 0
+        for name in os.listdir(data_dir):
+            if name.lower().endswith(".json"):
+                try:
+                    os.remove(os.path.join(data_dir, name))
+                    count += 1
+                except OSError:
+                    pass
+        return count
+
     def add_listener(self, callback):
         self._listeners.append(callback)
 
