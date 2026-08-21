@@ -30,6 +30,7 @@ from src.ui.pages.chart_page import ChartAnalysisWidget
 
 from src.core.calculator import Calculator
 from src.core.data_manager import DataManager
+from src.core.app_config import AppConfig
 from src.core.exporter import Exporter
 
 
@@ -45,10 +46,11 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1000, 650)
 
         # 核心模块
-        self.data_manager = DataManager()
+        self.app_config = AppConfig()
+        self.data_manager = DataManager(app_config=self.app_config)
         self.data_manager.create_default_templates()
-        self.calculator = Calculator()
-        self.exporter = Exporter()
+        self.calculator = Calculator(app_config=self.app_config)
+        self.exporter = Exporter(app_config=self.app_config)
 
         # 多小班数据存储
         self.all_subcomps_data = []  # 所有小班的原始数据
@@ -107,7 +109,9 @@ class MainWindow(QMainWindow):
         self.chart_widget = self._build_chart_widget()
         self.history_widget = HistoryMgmtWidget(self.data_manager)
         self.export_widget = ExportWidget(self.exporter)
-        self.settings_widget = SettingsWidget(self.data_manager)
+        self.settings_widget = SettingsWidget(
+            self.app_config, self.calculator, self.data_manager
+        )
         self.eucalyptus_widget = EucalyptusCalcWidget(
             self.data_manager, self.calculator, self.exporter
         )
@@ -183,6 +187,11 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F5"), self, self.perform_calculation)
         QShortcut(QKeySequence("Ctrl+E"), self, self.handle_export)
 
+        self.app_config.add_listener(self._on_settings_changed)
+        self.settings_widget.open_template_page.connect(
+            lambda: self.nav_bar.setCurrentRow(1)
+        )
+
     def _on_step_goto(self, action):
         """根据操作步骤跳转到对应页面"""
         nav_map = {
@@ -200,6 +209,16 @@ class MainWindow(QMainWindow):
         if index == 0:
             self.home_widget.refresh_recent()
             self.home_widget.refresh_stats()
+
+    def _on_settings_changed(self, config):
+        self.data_manager.set_data_dir(config.resolve_data_dir())
+        self.exporter.set_output_dir(config.resolve_report_dir())
+        self.exporter.reload_personnel()
+        self.calculator.reload_formulas()
+        self.home_widget.reports_dir = self.exporter.output_dir
+        self.export_widget.lbl_path.setText(self.exporter.output_dir)
+        self.home_widget.refresh_stats()
+        self.history_widget.refresh_history()
 
     # ── 业务方法 ──
 
