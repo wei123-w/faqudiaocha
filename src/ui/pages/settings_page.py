@@ -9,7 +9,10 @@ from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from PyQt6.QtGui import QFont
 
 from src.ui.styles import C, RADIUS
-from src.ui.pages.settings_panels import GeneralSettingsPanel
+from src.ui.pages.settings_panels import (
+    GeneralSettingsPanel,
+    FormulaSettingsPanel,
+)
 
 
 class SettingsWidget(QWidget):
@@ -62,7 +65,7 @@ class SettingsWidget(QWidget):
 
         self.stack = QStackedWidget()
         self.stack.addWidget(GeneralSettingsPanel(self.app_config))
-        self.stack.addWidget(QLabel("计算参数面板待接入"))
+        self.stack.addWidget(FormulaSettingsPanel(self.app_config, self.calculator))
         self.stack.addWidget(QLabel("路径与数据面板待接入"))
         self.stack.addWidget(QLabel("备份与维护面板待接入"))
 

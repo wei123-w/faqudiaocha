@@ -4,7 +4,8 @@
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFormLayout,
-    QFrame, QMessageBox, QGridLayout
+    QFrame, QMessageBox, QGridLayout, QTableWidget, QTableWidgetItem,
+    QHeaderView, QDoubleSpinBox
 )
 from PyQt6.QtGui import QFont
 
@@ -174,3 +175,134 @@ class GeneralSettingsPanel(QWidget):
         self.app_config.save()
         self.load_values()
         QMessageBox.information(self, "恢复成功", "常规设置已恢复默认")
+
+
+class FormulaSettingsPanel(QWidget):
+    def __init__(self, app_config, calculator, parent=None):
+        super().__init__(parent)
+        self.app_config = app_config
+        self.calculator = calculator
+        self._species_cards = {}
+        self._build_ui()
+        self.load_values()
+
+    def _build_ui(self):
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(16)
+        for species in ["杉木", "松木", "桉树"]:
+            card = _panel_card()
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(20, 16, 20, 16)
+            card_layout.setSpacing(10)
+            card_layout.addWidget(_panel_title(f"{species}材积参数"))
+
+            params = {}
+            row = QHBoxLayout()
+            for key in ["a", "b", "c"]:
+                spin = QDoubleSpinBox()
+                spin.setDecimals(10)
+                spin.setRange(0.0000000001, 1000)
+                spin.setMinimumWidth(150)
+                row.addWidget(QLabel(f"{key} ="))
+                row.addWidget(spin)
+                params[key] = spin
+            row.addStretch()
+            card_layout.addLayout(row)
+
+            card_layout.addWidget(QLabel("出材率 (%)"))
+            output_table = QTableWidget()
+            output_table.setColumnCount(2)
+            output_table.setHorizontalHeaderLabels(["径阶", "比例"])
+            output_table.horizontalHeader().setStretchLastSection(True)
+            card_layout.addWidget(output_table)
+
+            card_layout.addWidget(QLabel("规格材率 (%)"))
+            spec_table = QTableWidget()
+            spec_table.setColumnCount(2)
+            spec_table.setHorizontalHeaderLabels(["径阶", "比例"])
+            spec_table.horizontalHeader().setStretchLastSection(True)
+            card_layout.addWidget(spec_table)
+
+            self._species_cards[species] = {
+                "params": params,
+                "output_table": output_table,
+                "spec_table": spec_table,
+                "card": card,
+            }
+            layout.addWidget(card)
+
+        btn_row = QHBoxLayout()
+        self.btn_save = ModernButton("保存计算参数", color=C["primary"])
+        self.btn_restore = ModernButton("恢复全部默认", color=C["blue"])
+        self.btn_save.clicked.connect(self.save_values)
+        self.btn_restore.clicked.connect(self.restore_defaults)
+        btn_row.addWidget(self.btn_save)
+        btn_row.addWidget(self.btn_restore)
+        btn_row.addStretch()
+        layout.addLayout(btn_row)
+        layout.addStretch()
+
+    def load_values(self):
+        formulas = self.app_config.get_formulas()
+        for species, data in formulas.items():
+            card = self._species_cards.get(species)
+            if not card:
+                continue
+            for key, spin in card["params"].items():
+                spin.setValue(float(data.get(key, 0)))
+            self._fill_rate_table(card["output_table"], data.get("output_rates", {}))
+            self._fill_rate_table(card["spec_table"], data.get("spec_rates", {}))
+
+    def _fill_rate_table(self, table, rates):
+        table.setRowCount(0)
+        for diameter in sorted(rates.keys(), key=_rate_sort_key):
+            row = table.rowCount()
+            table.insertRow(row)
+            table.setItem(row, 0, QTableWidgetItem(str(diameter)))
+            table.setItem(row, 1, QTableWidgetItem(str(rates[diameter])))
+
+    def collect_values(self):
+        config = self.app_config.get_formulas()
+        for species, card in self._species_cards.items():
+            item = config.setdefault(species, {})
+            item["type"] = "binary"
+            for key, spin in card["params"].items():
+                item[key] = spin.value()
+            item["output_rates"] = self._collect_rate_table(card["output_table"])
+            item["spec_rates"] = self._collect_rate_table(card["spec_table"])
+        return config
+
+    def _collect_rate_table(self, table):
+        rates = {}
+        for row in range(table.rowCount()):
+            diameter_item = table.item(row, 0)
+            rate_item = table.item(row, 1)
+            if diameter_item and diameter_item.text().strip():
+                rates[diameter_item.text().strip()] = float(rate_item.text() or 0)
+        return rates
+
+    def save_values(self):
+        try:
+            config = self.collect_values()
+        except (ValueError, AttributeError):
+            QMessageBox.warning(self, "校验失败", "比例必须为数字")
+            return
+        if not self.app_config.save_formulas(config):
+            QMessageBox.warning(self, "校验失败", "计算参数格式不正确")
+            return
+        self.calculator.reload_formulas()
+        QMessageBox.information(self, "保存成功", "计算参数已保存并立即生效")
+
+    def restore_defaults(self):
+        self.app_config.restore_default_formulas()
+        self.calculator.reload_formulas()
+        self.load_values()
+        QMessageBox.information(self, "恢复成功", "计算参数已恢复默认")
+
+
+def _rate_sort_key(value):
+    try:
+        return (0, int(value))
+    except (TypeError, ValueError):
+        return (1, value)
