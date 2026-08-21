@@ -306,3 +306,102 @@ def _rate_sort_key(value):
         return (0, int(value))
     except (TypeError, ValueError):
         return (1, value)
+
+
+
+class PathSettingsPanel(QWidget):
+    def __init__(self, app_config, parent=None):
+        super().__init__(parent)
+        self.app_config = app_config
+        self._build_ui()
+        self.load_values()
+
+    def _build_ui(self):
+        from PyQt6.QtWidgets import QFileDialog
+        self._file_dialog = QFileDialog
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(16)
+
+        card = _panel_card()
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(24, 20, 24, 20)
+        card_layout.setSpacing(14)
+        card_layout.addWidget(_panel_title("数据与报表目录"))
+
+        self.path_inputs = {
+            "data_dir": ModernLineEdit(),
+            "report_dir": ModernLineEdit(),
+        }
+        path_labels = {
+            "data_dir": "历史数据目录",
+            "report_dir": "报表输出目录",
+        }
+        for key, label in path_labels.items():
+            row = QHBoxLayout()
+            row.addWidget(QLabel(f"<b>{label}</b>"))
+            row.addWidget(self.path_inputs[key], 1)
+            choose = ModernButton("选择目录", color=C["blue"])
+            choose.setFixedHeight(34)
+            choose.clicked.connect(lambda _=False, k=key: self._choose_path(k))
+            row.addWidget(choose)
+            card_layout.addLayout(row)
+
+        template_row = QHBoxLayout()
+        template_row.addWidget(QLabel("<b>模板目录</b>"))
+        self.lbl_template = QLabel(self.app_config.resolve_template_dir() or "由模板管理页维护")
+        self.lbl_template.setStyleSheet(f"color: {C['text_secondary']};")
+        self.lbl_template.setWordWrap(True)
+        template_row.addWidget(self.lbl_template, 1)
+        btn_template = ModernButton("前往模板管理", color=C["teal"])
+        btn_template.setFixedHeight(34)
+        btn_template.clicked.connect(self._open_template_page)
+        template_row.addWidget(btn_template)
+        card_layout.addLayout(template_row)
+
+        btn_row = QHBoxLayout()
+        self.btn_save = ModernButton("保存路径设置", color=C["primary"])
+        self.btn_save.clicked.connect(self.save_values)
+        btn_row.addWidget(self.btn_save)
+        btn_row.addStretch()
+        card_layout.addLayout(btn_row)
+
+        layout.addWidget(card)
+        layout.addStretch()
+
+    def load_values(self):
+        paths = self.app_config.get_paths()
+        self.path_inputs["data_dir"].setText(str(paths.get("data_dir", "data")))
+        self.path_inputs["report_dir"].setText(str(paths.get("report_dir", "dist/reports")))
+        self.lbl_template.setText(self.app_config.resolve_template_dir() or "由模板管理页维护")
+
+    def _choose_path(self, key):
+        current = self.app_config.resolve_path(self.path_inputs[key].text())
+        selected = self._file_dialog.getExistingDirectory(self, "选择目录", current or self.app_config.base_dir)
+        if selected:
+            self.path_inputs[key].setText(selected)
+
+    def _open_template_page(self):
+        from src.ui.pages.settings_page import SettingsWidget
+        widget = self.parent()
+        while widget is not None and not isinstance(widget, SettingsWidget):
+            widget = widget.parent()
+        if widget is not None:
+            widget.open_template_page.emit()
+
+    def save_values(self):
+        values = {
+            "data_dir": self.path_inputs["data_dir"].text().strip(),
+            "report_dir": self.path_inputs["report_dir"].text().strip(),
+            "template_dir": self.app_config.get_paths().get("template_dir", ""),
+        }
+        ok, errors = self.app_config.set_paths(values)
+        if not ok:
+            QMessageBox.warning(self, "校验失败", "\n".join(errors))
+            return
+        if not self.app_config.save():
+            QMessageBox.critical(self, "保存失败", "无法写入配置文件")
+            return
+        self.load_values()
+        QMessageBox.information(self, "保存成功", "路径设置已保存并同步到当前程序")

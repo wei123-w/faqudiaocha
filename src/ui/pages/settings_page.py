@@ -12,6 +12,7 @@ from src.ui.styles import C, RADIUS
 from src.ui.pages.settings_panels import (
     GeneralSettingsPanel,
     FormulaSettingsPanel,
+    PathSettingsPanel,
 )
 
 
@@ -66,7 +67,8 @@ class SettingsWidget(QWidget):
         self.stack = QStackedWidget()
         self.stack.addWidget(GeneralSettingsPanel(self.app_config))
         self.stack.addWidget(FormulaSettingsPanel(self.app_config, self.calculator))
-        self.stack.addWidget(QLabel("路径与数据面板待接入"))
+        path_panel = PathSettingsPanel(self.app_config)
+        self.stack.addWidget(path_panel)
         self.stack.addWidget(QLabel("备份与维护面板待接入"))
 
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
