@@ -13,9 +13,10 @@ from src.ui.styles import C, RADIUS
 
 
 class ExportWidget(QWidget):
-    def __init__(self, exporter, parent=None):
+    def __init__(self, exporter, app_config=None, parent=None):
         super().__init__(parent)
         self.exporter = exporter
+        self.app_config = app_config
         self._setup_ui()
 
     def _setup_ui(self):
@@ -123,6 +124,18 @@ class ExportWidget(QWidget):
     def change_export_path(self):
         dir_path = QFileDialog.getExistingDirectory(self, "选择报表保存文件夹", self.exporter.output_dir)
         if dir_path:
-            self.exporter.output_dir = dir_path
-            self.lbl_path.setText(dir_path)
-            QMessageBox.information(self, "路径已更改", f"报表导出路径已设置为:\n{dir_path}")
+            if self.app_config is not None:
+                ok, errors = self.app_config.set_paths({
+                    "data_dir": self.app_config.get_paths().get("data_dir", "data"),
+                    "report_dir": dir_path,
+                    "template_dir": self.app_config.get_paths().get("template_dir", ""),
+                })
+                if not ok:
+                    QMessageBox.warning(self, "校验失败", "\n".join(errors))
+                    return
+                self.app_config.save()
+                self.exporter.set_output_dir(self.app_config.resolve_report_dir())
+            else:
+                self.exporter.set_output_dir(dir_path)
+            self.lbl_path.setText(self.exporter.output_dir)
+            QMessageBox.information(self, "路径已更改", f"报表导出路径已设置为:\n{self.exporter.output_dir}")

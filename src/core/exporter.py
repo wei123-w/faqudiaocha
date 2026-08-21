@@ -109,7 +109,7 @@ class Exporter:
         w = doc.pagesize[0]
 
         # 统计员 (向里缩小一些)
-        canvas.drawString(2.5 * cm, 1.5 * cm, "统计员：")
+        canvas.drawString(2.5 * cm, 1.5 * cm, f"统计员：{self.statistician}")
 
         # 日期 (向里缩小一些)
         canvas.drawRightString(w - 3.5 * cm, 1.5 * cm, "日期：")
@@ -130,7 +130,7 @@ class Exporter:
         w = 21.0 * cm
 
         # 调查员 (向里缩小一些)
-        canvas.drawString(2.5 * cm, 1.2 * cm, "调查员：")
+        canvas.drawString(2.5 * cm, 1.2 * cm, f"调查员：{self.surveyor}")
 
         # 调查日期 (向里缩小一些)
         canvas.drawRightString(w - 2.5 * cm, 1.2 * cm, "调查日期：")

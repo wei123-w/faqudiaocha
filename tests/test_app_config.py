@@ -159,6 +159,23 @@ class TestPathIntegration(unittest.TestCase):
         self.assertEqual(exporter.output_dir, new_dir)
         self.assertTrue(os.path.isdir(new_dir))
 
+    def test_exporter_footers_include_personnel(self):
+        from unittest.mock import Mock
+        from src.core.exporter import Exporter
+        self.config.set_general({"surveyor": "王调查", "statistician": "赵统计"})
+        self.config.save()
+        exporter = Exporter(app_config=self.config)
+
+        canvas = Mock()
+        exporter._draw_footer(canvas, Mock(pagesize=(841.89, 595.28)))
+        strings = [arg for call in canvas.drawString.call_args_list for arg in call.args if isinstance(arg, str)]
+        self.assertTrue(any("统计员：赵统计" in s for s in strings))
+
+        canvas.reset_mock()
+        exporter._draw_registration_footer(canvas, Mock())
+        strings = [arg for call in canvas.drawString.call_args_list for arg in call.args if isinstance(arg, str)]
+        self.assertTrue(any("调查员：王调查" in s for s in strings))
+
 
 class TestBackupMaintenance(unittest.TestCase):
     def setUp(self):

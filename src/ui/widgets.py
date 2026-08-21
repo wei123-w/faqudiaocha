@@ -108,7 +108,7 @@ class MainWindow(QMainWindow):
         self.calc_widget = CalculationPreviewWidget()
         self.chart_widget = self._build_chart_widget()
         self.history_widget = HistoryMgmtWidget(self.data_manager)
-        self.export_widget = ExportWidget(self.exporter)
+        self.export_widget = ExportWidget(self.exporter, app_config=self.app_config)
         self.settings_widget = SettingsWidget(
             self.app_config, self.calculator, self.data_manager
         )
