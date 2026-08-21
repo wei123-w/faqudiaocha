@@ -115,3 +115,46 @@ class TestCalculatorUsesAppConfig(unittest.TestCase):
         calculator.reload_formulas()
         after = calculator.calculate_single_volume("杉木", 10, 10)
         self.assertNotAlmostEqual(before, after, places=4)
+
+
+class TestPathIntegration(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.config = AppConfig(base_dir=self.tmp.name)
+        self.config.set_paths({
+            "data_dir": "custom_data",
+            "report_dir": "custom_reports",
+        })
+        self.config.save()
+
+    def test_data_manager_uses_app_config_paths(self):
+        from src.core.data_manager import DataManager
+        manager = DataManager(app_config=self.config)
+        self.assertEqual(manager.data_dir, os.path.join(self.tmp.name, "custom_data"))
+        self.assertEqual(manager.templates_dir, os.path.join(self.tmp.name, "src", "templates"))
+
+    def test_data_manager_set_data_dir(self):
+        from src.core.data_manager import DataManager
+        manager = DataManager(app_config=self.config)
+        new_dir = os.path.join(self.tmp.name, "new_data")
+        manager.set_data_dir(new_dir)
+        self.assertEqual(manager.data_dir, new_dir)
+        self.assertTrue(os.path.isdir(new_dir))
+
+    def test_exporter_uses_app_config_paths_and_personnel(self):
+        from src.core.exporter import Exporter
+        self.config.set_general({"surveyor": "王调查", "statistician": "赵统计"})
+        self.config.save()
+        exporter = Exporter(app_config=self.config)
+        self.assertEqual(exporter.output_dir, os.path.join(self.tmp.name, "custom_reports"))
+        self.assertEqual(exporter.surveyor, "王调查")
+        self.assertEqual(exporter.statistician, "赵统计")
+
+    def test_exporter_set_output_dir(self):
+        from src.core.exporter import Exporter
+        exporter = Exporter(app_config=self.config)
+        new_dir = os.path.join(self.tmp.name, "new_reports")
+        exporter.set_output_dir(new_dir)
+        self.assertEqual(exporter.output_dir, new_dir)
+        self.assertTrue(os.path.isdir(new_dir))

@@ -34,9 +34,15 @@ else:
     pass
 
 class Exporter:
-    def __init__(self, output_dir="dist/reports"):
+    def __init__(self, output_dir="dist/reports", app_config=None):
+        self.app_config = app_config
+        if app_config is not None:
+            output_dir = app_config.resolve_report_dir()
         self.output_dir = output_dir
         os.makedirs(self.output_dir, exist_ok=True)
+        self.surveyor = ""
+        self.statistician = ""
+        self.reload_personnel()
         self.styles = getSampleStyleSheet()
         self.title_style = ParagraphStyle(
             'TitleStyle',
@@ -81,6 +87,17 @@ class Exporter:
             parent=self.num_style,
             alignment=2,
         )
+
+    def set_output_dir(self, output_dir):
+        self.output_dir = output_dir
+        os.makedirs(self.output_dir, exist_ok=True)
+
+    def reload_personnel(self):
+        if self.app_config is None:
+            return
+        general = self.app_config.get_general()
+        self.surveyor = str(general.get("surveyor", "") or "")
+        self.statistician = str(general.get("statistician", "") or "")
 
     def _draw_footer(self, canvas, doc):
         """在页面最底部绘制统计员、日期和页码"""

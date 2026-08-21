@@ -5,8 +5,20 @@ import json
 from datetime import datetime
 
 class DataManager:
-    def __init__(self, data_dir="data", templates_dir="src/templates"):
+    def __init__(self, data_dir="data", templates_dir="src/templates", app_config=None):
+        self.app_config = app_config
+        if app_config is not None:
+            data_dir = app_config.resolve_data_dir()
+            templates_dir = app_config.package_templates_dir()
         self.data_dir = data_dir
+        self.templates_dir = templates_dir
+        self.ensure_dirs()
+
+    def set_data_dir(self, data_dir):
+        self.data_dir = data_dir
+        self.ensure_dirs()
+
+    def set_templates_dir(self, templates_dir):
         self.templates_dir = templates_dir
         self.ensure_dirs()
 
