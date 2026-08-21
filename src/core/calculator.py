@@ -2,10 +2,16 @@ import json
 import os
 
 class Calculator:
-    def __init__(self, config_path=None):
+    def __init__(self, config_path=None, app_config=None):
+        self.app_config = app_config
+        if app_config is not None:
+            config_path = app_config.formulas_path
         if config_path is None:
             config_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "config", "formulas.json")
         self.config_path = config_path
+        self.formulas = self.load_formulas()
+
+    def reload_formulas(self):
         self.formulas = self.load_formulas()
 
     def load_formulas(self):
@@ -291,4 +297,3 @@ class Calculator:
         }
         
         return results, summary
-

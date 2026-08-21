@@ -57,3 +57,61 @@ class TestAppConfig(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFormulaConfig(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.config = AppConfig(base_dir=self.tmp.name)
+
+    def test_default_formulas_contain_three_species(self):
+        formulas = self.config.default_formulas()
+        self.assertEqual(set(formulas.keys()), {"杉木", "松木", "桉树"})
+
+    def test_save_and_reload_formulas(self):
+        formulas = self.config.default_formulas()
+        formulas["杉木"]["a"] = 0.0001
+        self.assertTrue(self.config.save_formulas(formulas))
+        reloaded = AppConfig(base_dir=self.tmp.name)
+        self.assertEqual(reloaded.get_formulas()["杉木"]["a"], 0.0001)
+
+    def test_validate_formulas_rejects_negative_rate(self):
+        formulas = self.config.default_formulas()
+        formulas["杉木"]["output_rates"]["10"] = -1
+        errors = self.config.validate_formulas(formulas)
+        self.assertTrue(any("出材率" in error for error in errors))
+
+    def test_restore_default_formulas(self):
+        formulas = self.config.default_formulas()
+        formulas["杉木"]["a"] = 9
+        self.config.save_formulas(formulas)
+        restored = self.config.restore_default_formulas()
+        self.assertNotEqual(restored["杉木"]["a"], 9)
+
+
+class TestCalculatorUsesAppConfig(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.config = AppConfig(base_dir=self.tmp.name)
+
+    def test_calculator_reads_custom_formula(self):
+        formulas = self.config.default_formulas()
+        formulas["杉木"]["a"] = 0.0001
+        self.config.save_formulas(formulas)
+        from src.core.calculator import Calculator
+        calculator = Calculator(app_config=self.config)
+        volume = calculator.calculate_single_volume("杉木", 10, 10)
+        self.assertAlmostEqual(volume, 0.0001 * (10 ** 1.770779) * (10 ** 1.067907), places=4)
+
+    def test_reload_formulas_updates_memory(self):
+        from src.core.calculator import Calculator
+        calculator = Calculator(app_config=self.config)
+        before = calculator.calculate_single_volume("杉木", 10, 10)
+        formulas = self.config.default_formulas()
+        formulas["杉木"]["a"] = 0.0001
+        self.config.save_formulas(formulas)
+        calculator.reload_formulas()
+        after = calculator.calculate_single_volume("杉木", 10, 10)
+        self.assertNotAlmostEqual(before, after, places=4)

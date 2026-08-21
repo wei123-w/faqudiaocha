@@ -166,6 +166,93 @@ class AppConfig:
         self.settings = self.default_settings()
         self.save()
 
+    @staticmethod
+    def default_formulas():
+        return {
+            "杉木": {
+                "type": "binary",
+                "a": 0.0000657380,
+                "b": 1.770779,
+                "c": 1.067907,
+                "output_rates": {"default": 75.0},
+                "spec_rates": {"default": 75.0},
+            },
+            "松木": {
+                "type": "binary",
+                "a": 0.0000714030,
+                "b": 1.86701114,
+                "c": 0.90159158,
+                "output_rates": {"default": 65.0},
+                "spec_rates": {"default": 60.0},
+            },
+            "桉树": {
+                "type": "binary",
+                "a": 0.0000819804,
+                "b": 1.830834,
+                "c": 0.871289,
+                "output_rates": {"default": 80.0},
+                "spec_rates": {"default": 75.0},
+            },
+        }
+
+    def get_formulas(self):
+        if os.path.exists(self.formulas_path):
+            try:
+                with open(self.formulas_path, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except (OSError, ValueError, TypeError):
+                pass
+        return self.default_formulas()
+
+    def validate_formulas(self, config):
+        errors = []
+        if not isinstance(config, dict) or not config:
+            errors.append("公式配置不能为空")
+            return errors
+        for species, params in config.items():
+            try:
+                a = float(params["a"])
+                b = float(params["b"])
+                c = float(params["c"])
+                if a <= 0:
+                    errors.append(f"{species} 的系数 a 必须大于 0")
+                if not isinstance(b, (int, float)) or not isinstance(c, (int, float)):
+                    errors.append(f"{species} 的系数 b/c 必须是数字")
+            except (KeyError, TypeError, ValueError):
+                errors.append(f"{species} 的公式参数格式不正确")
+                continue
+            for rate_name, label in (("output_rates", "出材率"), ("spec_rates", "规格材率")):
+                rates = params.get(rate_name, {})
+                if not isinstance(rates, dict):
+                    errors.append(f"{species} 的{label}必须是表格")
+                    continue
+                for diameter, value in rates.items():
+                    try:
+                        value = float(value)
+                        if not 0 <= value <= 100:
+                            errors.append(f"{species} 径阶 {diameter} 的{label}必须在 0 到 100 之间")
+                    except (TypeError, ValueError):
+                        errors.append(f"{species} 径阶 {diameter} 的{label}必须是数字")
+        return errors
+
+    def save_formulas(self, config):
+        errors = self.validate_formulas(config)
+        if errors:
+            return False
+        try:
+            os.makedirs(self.config_dir, exist_ok=True)
+            with open(self.formulas_path, "w", encoding="utf-8") as f:
+                json.dump(config, f, indent=4, ensure_ascii=False)
+            self._notify()
+            return True
+        except OSError:
+            return False
+
+    def restore_default_formulas(self):
+        formulas = self.default_formulas()
+        self.save_formulas(formulas)
+        return formulas
+
     def add_listener(self, callback):
         self._listeners.append(callback)
 
