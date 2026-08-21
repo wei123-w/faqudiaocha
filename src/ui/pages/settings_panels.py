@@ -5,7 +5,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFormLayout,
     QFrame, QMessageBox, QGridLayout, QTableWidget, QTableWidgetItem,
-    QHeaderView, QDoubleSpinBox
+    QHeaderView, QDoubleSpinBox, QScrollArea
 )
 from PyQt6.QtGui import QFont
 
@@ -190,60 +190,73 @@ class FormulaSettingsPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
-        for species in ["杉木", "松木", "桉树"]:
+
+        # 创建滚动区域，支持鼠标滚轮上下滚动
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+
+        # 创建内容 widget
+        scroll_content = QWidget()
+        content_layout = QVBoxLayout(scroll_content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(16)
+
+        for species in ['杉木', '松木', '桉树']:
             card = _panel_card()
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(20, 16, 20, 16)
             card_layout.setSpacing(10)
-            card_layout.addWidget(_panel_title(f"{species}材积参数"))
+            card_layout.addWidget(_panel_title(f'{species}材积参数'))
 
             params = {}
             row = QHBoxLayout()
-            for key in ["a", "b", "c"]:
+            for key in ['a', 'b', 'c']:
                 spin = QDoubleSpinBox()
                 spin.setDecimals(10)
                 spin.setRange(0.0000000001, 1000)
                 spin.setMinimumWidth(150)
-                row.addWidget(QLabel(f"{key} ="))
+                row.addWidget(QLabel(f'{key} ='))
                 row.addWidget(spin)
                 params[key] = spin
             row.addStretch()
             card_layout.addLayout(row)
 
-            card_layout.addWidget(QLabel("出材率 (%)"))
+            card_layout.addWidget(QLabel('出材率 (%)'))
             output_table = QTableWidget()
             output_table.setColumnCount(2)
-            output_table.setHorizontalHeaderLabels(["径阶", "比例"])
+            output_table.setHorizontalHeaderLabels(['径阶', '比例'])
             output_table.horizontalHeader().setStretchLastSection(True)
             output_table.setMinimumHeight(120)
             card_layout.addWidget(output_table)
 
             output_btn_row = QHBoxLayout()
-            btn_add_output = ModernButton("添加径阶行", color=C["blue"])
+            btn_add_output = ModernButton('添加径阶行', color=C['blue'])
             btn_add_output.setFixedHeight(30)
             btn_add_output.clicked.connect(lambda _=False, t=output_table: self._add_rate_row(t))
             output_btn_row.addWidget(btn_add_output)
-            btn_del_output = GhostButton("删除选中行")
+            btn_del_output = GhostButton('删除选中行')
             btn_del_output.setFixedHeight(30)
             btn_del_output.clicked.connect(lambda _=False, t=output_table: self._del_rate_row(t))
             output_btn_row.addWidget(btn_del_output)
             output_btn_row.addStretch()
             card_layout.addLayout(output_btn_row)
 
-            card_layout.addWidget(QLabel("规格材率 (%)"))
+            card_layout.addWidget(QLabel('规格材率 (%)'))
             spec_table = QTableWidget()
             spec_table.setColumnCount(2)
-            spec_table.setHorizontalHeaderLabels(["径阶", "比例"])
+            spec_table.setHorizontalHeaderLabels(['径阶', '比例'])
             spec_table.horizontalHeader().setStretchLastSection(True)
             spec_table.setMinimumHeight(120)
             card_layout.addWidget(spec_table)
 
             spec_btn_row = QHBoxLayout()
-            btn_add_spec = ModernButton("添加径阶行", color=C["blue"])
+            btn_add_spec = ModernButton('添加径阶行', color=C['blue'])
             btn_add_spec.setFixedHeight(30)
             btn_add_spec.clicked.connect(lambda _=False, t=spec_table: self._add_rate_row(t))
             spec_btn_row.addWidget(btn_add_spec)
-            btn_del_spec = GhostButton("删除选中行")
+            btn_del_spec = GhostButton('删除选中行')
             btn_del_spec.setFixedHeight(30)
             btn_del_spec.clicked.connect(lambda _=False, t=spec_table: self._del_rate_row(t))
             spec_btn_row.addWidget(btn_del_spec)
@@ -251,23 +264,25 @@ class FormulaSettingsPanel(QWidget):
             card_layout.addLayout(spec_btn_row)
 
             self._species_cards[species] = {
-                "params": params,
-                "output_table": output_table,
-                "spec_table": spec_table,
-                "card": card,
+                'params': params,
+                'output_table': output_table,
+                'spec_table': spec_table,
+                'card': card,
             }
-            layout.addWidget(card)
+            content_layout.addWidget(card)
 
         btn_row = QHBoxLayout()
-        self.btn_save = ModernButton("保存计算参数", color=C["primary"])
-        self.btn_restore = ModernButton("恢复全部默认", color=C["blue"])
+        self.btn_save = ModernButton('保存计算参数', color=C['primary'])
+        self.btn_restore = ModernButton('恢复全部默认', color=C['blue'])
         self.btn_save.clicked.connect(self.save_values)
         self.btn_restore.clicked.connect(self.restore_defaults)
         btn_row.addWidget(self.btn_save)
         btn_row.addWidget(self.btn_restore)
         btn_row.addStretch()
-        layout.addLayout(btn_row)
-        layout.addStretch()
+        content_layout.addLayout(btn_row)
+
+        scroll.setWidget(scroll_content)
+        layout.addWidget(scroll, 1)
 
     def load_values(self):
         formulas = self.app_config.get_formulas()
