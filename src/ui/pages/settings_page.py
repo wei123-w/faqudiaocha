@@ -26,6 +26,7 @@ class SettingsWidget(QWidget):
         self.calculator = calculator
         self.data_manager = data_manager
         self._setup_ui()
+        self.app_config.add_listener(self._refresh_panels)
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
@@ -78,3 +79,10 @@ class SettingsWidget(QWidget):
         body.addWidget(self.nav)
         body.addWidget(self.stack, 1)
         layout.addLayout(body, 1)
+
+    def _refresh_panels(self, config):
+        """配置变化后刷新各面板显示值"""
+        for index in range(self.stack.count()):
+            panel = self.stack.widget(index)
+            if hasattr(panel, "load_values"):
+                panel.load_values()

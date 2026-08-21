@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QFont
 
 from src.ui.components.modern_widgets import (
-    ModernButton, ModernLineEdit, ModernComboBox, ModernDoubleSpinBox
+    ModernButton, ModernLineEdit, ModernComboBox, ModernDoubleSpinBox, GhostButton
 )
 from src.ui.styles import C, RADIUS
 
@@ -215,14 +215,40 @@ class FormulaSettingsPanel(QWidget):
             output_table.setColumnCount(2)
             output_table.setHorizontalHeaderLabels(["径阶", "比例"])
             output_table.horizontalHeader().setStretchLastSection(True)
+            output_table.setMinimumHeight(120)
             card_layout.addWidget(output_table)
+
+            output_btn_row = QHBoxLayout()
+            btn_add_output = ModernButton("添加径阶行", color=C["blue"])
+            btn_add_output.setFixedHeight(30)
+            btn_add_output.clicked.connect(lambda _=False, t=output_table: self._add_rate_row(t))
+            output_btn_row.addWidget(btn_add_output)
+            btn_del_output = GhostButton("删除选中行")
+            btn_del_output.setFixedHeight(30)
+            btn_del_output.clicked.connect(lambda _=False, t=output_table: self._del_rate_row(t))
+            output_btn_row.addWidget(btn_del_output)
+            output_btn_row.addStretch()
+            card_layout.addLayout(output_btn_row)
 
             card_layout.addWidget(QLabel("规格材率 (%)"))
             spec_table = QTableWidget()
             spec_table.setColumnCount(2)
             spec_table.setHorizontalHeaderLabels(["径阶", "比例"])
             spec_table.horizontalHeader().setStretchLastSection(True)
+            spec_table.setMinimumHeight(120)
             card_layout.addWidget(spec_table)
+
+            spec_btn_row = QHBoxLayout()
+            btn_add_spec = ModernButton("添加径阶行", color=C["blue"])
+            btn_add_spec.setFixedHeight(30)
+            btn_add_spec.clicked.connect(lambda _=False, t=spec_table: self._add_rate_row(t))
+            spec_btn_row.addWidget(btn_add_spec)
+            btn_del_spec = GhostButton("删除选中行")
+            btn_del_spec.setFixedHeight(30)
+            btn_del_spec.clicked.connect(lambda _=False, t=spec_table: self._del_rate_row(t))
+            spec_btn_row.addWidget(btn_del_spec)
+            spec_btn_row.addStretch()
+            card_layout.addLayout(spec_btn_row)
 
             self._species_cards[species] = {
                 "params": params,
@@ -281,6 +307,20 @@ class FormulaSettingsPanel(QWidget):
             if diameter_item and diameter_item.text().strip():
                 rates[diameter_item.text().strip()] = float(rate_item.text() or 0)
         return rates
+
+    def _add_rate_row(self, table):
+        """在当前径阶表中追加一行"""
+        row = table.rowCount()
+        table.insertRow(row)
+        table.setItem(row, 0, QTableWidgetItem(""))
+        table.setItem(row, 1, QTableWidgetItem(""))
+        table.scrollToBottom()
+
+    def _del_rate_row(self, table):
+        """删除当前表格中选中的行"""
+        rows = sorted(set(index.row() for index in table.selectedIndexes()), reverse=True)
+        for row in rows:
+            table.removeRow(row)
 
     def save_values(self):
         try:
