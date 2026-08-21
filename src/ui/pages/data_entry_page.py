@@ -78,7 +78,9 @@ class DataEntryWidget(QWidget):
         main_layout.setSpacing(0)
         
         # 小班管理器
-        self.subcomp_manager = SubcompManager()
+        self.subcomp_manager = SubcompManager(
+            app_config=self.data_manager.app_config if self.data_manager else None
+        )
         main_layout.addWidget(self.subcomp_manager)
         
         main_scroll.setWidget(main_content)

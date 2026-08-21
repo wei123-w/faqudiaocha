@@ -19,9 +19,10 @@ class SubcompManager(QWidget):
     subcomp_removed = pyqtSignal(int)  # 小班删除信号
     subcomp_selected = pyqtSignal(int)  # 小班选中信号
     
-    def __init__(self, parent=None):
+    def __init__(self, app_config=None, parent=None):
         super().__init__(parent)
         self.subcomps = []  # 存储所有小班卡片
+        self.app_config = app_config
         self._setup_ui()
     
     def _setup_ui(self):
@@ -80,14 +81,13 @@ class SubcompManager(QWidget):
             subcomp_id = len(self.subcomps) + 1
         
         # 确保 subcomp_card 是有效的 SubcompCard 实例
-        subcomp_card = SubcompCard(subcomp_id=subcomp_id, data_manager=None)
-        
-        # 设置不同的小班面积（公顷），标准地面积保持600m²不变
-        # 根据广西田林县实际，小班面积通常在0.1-5公顷之间
-        base_area = 0.1 + (subcomp_id - 1) * 0.1  # 0.1, 0.2, 0.3... 公顷
-        if hasattr(subcomp_card, 'inputs_basic') and '小班面积(公顷)' in subcomp_card.inputs_basic:
-            subcomp_card.inputs_basic['小班面积(公顷)'].setValue(base_area)
-        
+        subcomp_card = SubcompCard(
+            subcomp_id=subcomp_id,
+            data_manager=None,
+            app_config=self.app_config,
+        )
+
+
         # 连接到删除信号
         if hasattr(subcomp_card, 'data_changed'):
             subcomp_card.data_changed.connect(self._on_data_changed)

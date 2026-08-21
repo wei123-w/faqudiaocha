@@ -18,14 +18,16 @@ from src.ui.styles import C, RADIUS
 
 class SubcompCard(QFrame):
     """单个小班的录入卡片"""
-    
+
     data_changed = pyqtSignal()  # 数据变更信号
-    
-    def __init__(self, subcomp_id=1, data_manager=None, parent=None):
+
+    def __init__(self, subcomp_id=1, data_manager=None, app_config=None, parent=None):
         super().__init__(parent)
         self.subcomp_id = subcomp_id
         self.data_manager = data_manager
+        self.app_config = app_config
         self._setup_ui()
+        self._apply_default_settings()
     
     def _setup_ui(self):
         self.setStyleSheet(f"""
@@ -130,6 +132,58 @@ class SubcompCard(QFrame):
             }}
         """)
         layout.addWidget(self.status_bar)
+
+    def _apply_default_settings(self):
+        """使用常规设置填充新增小班的默认值"""
+        if self.app_config is None:
+            return
+        general = self.app_config.get_general()
+        text_defaults = {
+            "县(林场)": general.get("county", ""),
+            "乡(分场)": general.get("township", ""),
+            "村(站)": general.get("village", ""),
+            "优势树种": general.get("default_species", ""),
+            "林种": general.get("default_forest_type", ""),
+            "起源": general.get("default_origin", ""),
+            "采伐类型": general.get("default_cut_type", ""),
+        }
+        for key, value in text_defaults.items():
+            widget = self.inputs_basic.get(key)
+            if widget is None or not value:
+                continue
+            if isinstance(widget, ModernComboBox):
+                index = widget.findText(str(value))
+                if index >= 0:
+                    widget.setCurrentIndex(index)
+                else:
+                    widget.setCurrentText(str(value))
+            elif isinstance(widget, ModernLineEdit):
+                widget.setText(str(value))
+
+        try:
+            self.inp_plot_area.setValue(float(general.get("default_plot_area", 600)))
+        except (TypeError, ValueError):
+            pass
+        try:
+            self.inputs_basic["小班面积(公顷)"].setValue(
+                float(general.get("default_subcomp_area", 0.2))
+            )
+        except (TypeError, ValueError):
+            pass
+
+        update_defaults = {
+            "更新等级": general.get("default_update_level", ""),
+            "更新方式": general.get("default_update_method", ""),
+        }
+        for key, value in update_defaults.items():
+            widget = self.inputs_update.get(key)
+            if widget is None or not value:
+                continue
+            index = widget.findText(str(value))
+            if index >= 0:
+                widget.setCurrentIndex(index)
+            else:
+                widget.setCurrentText(str(value))
     
     def _build_header(self):
         """构建卡片标题栏"""
