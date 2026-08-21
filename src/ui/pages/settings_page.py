@@ -13,6 +13,7 @@ from src.ui.pages.settings_panels import (
     GeneralSettingsPanel,
     FormulaSettingsPanel,
     PathSettingsPanel,
+    MaintenanceSettingsPanel,
 )
 
 
@@ -69,7 +70,7 @@ class SettingsWidget(QWidget):
         self.stack.addWidget(FormulaSettingsPanel(self.app_config, self.calculator))
         path_panel = PathSettingsPanel(self.app_config)
         self.stack.addWidget(path_panel)
-        self.stack.addWidget(QLabel("备份与维护面板待接入"))
+        self.stack.addWidget(MaintenanceSettingsPanel(self.app_config, self.data_manager))
 
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.nav.setCurrentRow(0)

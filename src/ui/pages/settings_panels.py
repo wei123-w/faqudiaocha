@@ -405,3 +405,109 @@ class PathSettingsPanel(QWidget):
             return
         self.load_values()
         QMessageBox.information(self, "保存成功", "路径设置已保存并同步到当前程序")
+
+
+
+class MaintenanceSettingsPanel(QWidget):
+    def __init__(self, app_config, data_manager, parent=None):
+        super().__init__(parent)
+        self.app_config = app_config
+        self.data_manager = data_manager
+        self._build_ui()
+
+    def _build_ui(self):
+        from PyQt6.QtWidgets import QFileDialog
+        self._file_dialog = QFileDialog
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(16)
+
+        card = _panel_card()
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(24, 20, 24, 20)
+        card_layout.setSpacing(12)
+        card_layout.addWidget(_panel_title("数据维护"))
+
+        self.btn_backup = ModernButton("立即备份历史数据", color=C["primary"])
+        self.btn_restore = ModernButton("从备份恢复", color=C["blue"])
+        self.btn_clear = ModernButton("清理全部历史", color=C["error"])
+        self.btn_recreate = ModernButton("重新生成默认模板", color=C["teal"])
+        self.btn_restore_settings = ModernButton("恢复全部默认设置", color=C["warning"])
+
+        self.btn_backup.clicked.connect(self._backup)
+        self.btn_restore.clicked.connect(self._restore)
+        self.btn_clear.clicked.connect(self._clear_history)
+        self.btn_recreate.clicked.connect(self._recreate_templates)
+        self.btn_restore_settings.clicked.connect(self._restore_settings)
+
+        for button in [self.btn_backup, self.btn_restore, self.btn_clear,
+                       self.btn_recreate, self.btn_restore_settings]:
+            card_layout.addWidget(button)
+
+        about = QLabel(
+            "伐区调查管理系统 V3.0\n"
+            "本地存储 · 离线运行 · 标准报表导出"
+        )
+        about.setStyleSheet(f"color: {C['text_muted']};")
+        about.setWordWrap(True)
+        card_layout.addWidget(about)
+
+        layout.addWidget(card)
+        layout.addStretch()
+
+    def _backup(self):
+        path, _ = self._file_dialog.getSaveFileName(
+            self, "选择备份保存路径", "Forestry_Backup.zip", "Zip Files (*.zip)"
+        )
+        if not path:
+            return
+        if self.app_config.backup_history_to_zip(path):
+            QMessageBox.information(self, "备份成功", f"备份已保存至:\n{path}")
+        else:
+            QMessageBox.critical(self, "备份失败", "无法写入备份文件")
+
+    def _restore(self):
+        path, _ = self._file_dialog.getOpenFileName(
+            self, "选择备份文件", "", "Zip Files (*.zip)"
+        )
+        if not path:
+            return
+        reply = QMessageBox.question(
+            self, "确认恢复",
+            "恢复备份会覆盖当前历史数据目录中的同名 JSON 文件，是否继续？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        if self.app_config.restore_history_from_zip(path):
+            QMessageBox.information(self, "恢复成功", "历史数据已恢复")
+        else:
+            QMessageBox.critical(self, "恢复失败", "备份文件无效或包含不安全路径")
+
+    def _clear_history(self):
+        reply = QMessageBox.question(
+            self, "确认清理",
+            "确定要删除历史数据目录中的所有 JSON 记录吗？此操作不可恢复。",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        count = self.app_config.clear_history()
+        QMessageBox.information(self, "清理完成", f"已删除 {count} 条历史记录")
+
+    def _recreate_templates(self):
+        self.data_manager.create_default_templates()
+        QMessageBox.information(self, "模板已生成", "缺失的默认 Excel 模板已补全")
+
+    def _restore_settings(self):
+        reply = QMessageBox.question(
+            self, "确认恢复默认",
+            "将恢复常规设置、路径和公式参数，但不会删除历史数据，是否继续？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        self.app_config.restore_default_settings()
+        self.app_config.restore_default_formulas()
+        QMessageBox.information(self, "恢复完成", "设置已恢复默认")
