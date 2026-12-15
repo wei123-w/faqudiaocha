@@ -10,7 +10,7 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QFont, QPixmap
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QGridLayout,
-    QProgressBar, QMessageBox, QTextEdit, QScrollArea, QApplication
+    QProgressBar, QMessageBox, QTextEdit, QScrollArea
 )
 
 from src.core.updater import (
