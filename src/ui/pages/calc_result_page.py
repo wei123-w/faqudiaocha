@@ -19,8 +19,8 @@ class CalculationPreviewWidget(QWidget):
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(36, 24, 36, 24)
-        layout.setSpacing(20)
+        layout.setContentsMargins(28, 22, 28, 24)
+        layout.setSpacing(16)
 
         # 标题
         title = QLabel("计算结果预览")
@@ -30,7 +30,7 @@ class CalculationPreviewWidget(QWidget):
 
         # 统计卡片
         cards_row = QHBoxLayout()
-        cards_row.setSpacing(16)
+        cards_row.setSpacing(12)
         self.card_acc = StatCard.create_green("总蓄积量", "0.00", "m³")
         self.card_ha = StatCard.create_blue("每公顷蓄积", "0.00", "m³/ha")
         self.card_out = StatCard.create_accent("总出材量", "0.00", "m³")
@@ -67,11 +67,11 @@ class CalculationPreviewWidget(QWidget):
                 color: {C['text_primary']};
             }}
             QHeaderView::section {{
-                background: {C['primary_bg']};
-                color: {C['primary']};
+                background: {C['primary']};
+                color: white;
                 font-weight: bold;
                 padding: 10px;
-                border: 1px solid {C['border']};
+                border: 1px solid {C['primary_dark']};
             }}
         """)
         layout.addWidget(self.table)

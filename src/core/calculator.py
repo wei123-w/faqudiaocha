@@ -23,9 +23,9 @@ class Calculator:
                 "b": 1.770779,
                 "c": 1.067907,
                 "output_rates": {
-                    "6": 29.7,
-                    "8": 41.0,
-                    "10": 61.5,
+                    "6": 36.28,
+                    "8": 46.95,
+                    "10": 61.49,
                     "12": 65.7,
                     "14": 71.1,
                     "16": 74.3,
@@ -45,12 +45,12 @@ class Calculator:
                 },
                 "spec_rates": {
                     "6": 0.0,
-                    "8": 10.0,
-                    "10": 40.0,
+                    "8": 11.45,
+                    "10": 41.50,
                     "12": 60.0,
-                    "14": 70.0,
-                    "16": 74.0,
-                    "18": 76.0,
+                    "14": 69.50,
+                    "16": 73.80,
+                    "18": 76.30,
                     "20": 78.0,
                     "22": 80.0,
                     "24": 82.0,
@@ -109,6 +109,47 @@ class Calculator:
                     "30": 85.0,
                     "default": 75.0
                 }
+            },
+            "软阔": {
+                "type": "binary",
+                "a": 0.0000614520,
+                "b": 1.87356,
+                "c": 0.962315,
+                "output_rates": {
+                    "6": 22.0,
+                    "8": 32.0,
+                    "10": 42.0,
+                    "12": 48.0,
+                    "14": 52.0,
+                    "16": 55.0,
+                    "18": 58.0,
+                    "20": 60.0,
+                    "22": 62.0,
+                    "24": 64.0,
+                    "26": 66.0,
+                    "28": 68.0,
+                    "30": 70.0,
+                    "32": 72.0,
+                    "34": 74.0,
+                    "36": 76.0,
+                    "default": 65.0
+                },
+                "spec_rates": {
+                    "6": 0.0,
+                    "8": 5.0,
+                    "10": 15.0,
+                    "12": 30.0,
+                    "14": 40.0,
+                    "16": 45.0,
+                    "18": 50.0,
+                    "20": 52.0,
+                    "22": 55.0,
+                    "24": 58.0,
+                    "26": 60.0,
+                    "28": 62.0,
+                    "30": 65.0,
+                    "default": 55.0
+                }
             }
         }
         
@@ -141,6 +182,8 @@ class Calculator:
         lookup_species = species
         if species in ["尾叶桉", "巨桉", "其他桉树"]:
             lookup_species = "桉树"
+        if species in ["其他软阔", "杂木", "软阔类"]:
+            lookup_species = "软阔"
             
         formula = self.formulas.get(lookup_species, self.formulas.get("杉木"))
         rates = formula.get("output_rates", {})
@@ -155,6 +198,8 @@ class Calculator:
         lookup_species = species
         if species in ["尾叶桉", "巨桉", "其他桉树"]:
             lookup_species = "桉树"
+        if species in ["其他软阔", "杂木", "软阔类"]:
+            lookup_species = "软阔"
             
         formula = self.formulas.get(lookup_species, self.formulas.get("杉木"))
         rates = formula.get("spec_rates", {})
@@ -213,14 +258,13 @@ class Calculator:
             count_total = int(row['count_used']) + int(row['count_half']) + int(row['count_fuel'])
             v_row = v_single * count_total
             
+            # 原系统按用材树与半用材树的径阶蓄积计算出材；半用材不再折半，薪材只计入蓄积。
             rate = self.get_output_rate(row_species, d_class)
-            out_row = (v_single * int(row['count_used']) * rate) + \
-                      (v_single * int(row['count_half']) * rate * 0.5)
-            
-            # 逐径阶规格材/小材拆分
             spec_rate = self.get_spec_rate(row_species, d_class)
-            spec_out = out_row * spec_rate
-            small_out = out_row * (1 - spec_rate)
+            output_volume_base = v_single * (int(row['count_used']) + int(row['count_half']))
+            out_row = output_volume_base * rate
+            spec_out = output_volume_base * spec_rate
+            small_out = output_volume_base * max(0.0, rate - spec_rate)
             
             total_volume_in_plot += v_row
             total_output_in_plot += out_row

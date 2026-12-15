@@ -5,7 +5,7 @@ import sys
 import os
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
+from PyQt6.QtGui import QFont, QIcon
 
 from src.ui.splash import SplashWidget
 from src.ui.widgets import MainWindow
@@ -14,6 +14,11 @@ from src.ui.widgets import MainWindow
 def main():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+
+    resource_root = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    icon_path = os.path.join(resource_root, "assets", "app-icon.ico")
+    if os.path.exists(icon_path):
+        app.setWindowIcon(QIcon(icon_path))
 
     # 全局字体
     font = QFont("Microsoft YaHei", 13)

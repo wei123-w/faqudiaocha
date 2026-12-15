@@ -1,339 +1,313 @@
 # -*- coding: utf-8 -*-
-"""首页 — 高级设计：粒子背景、动态渐变、玻璃态卡片、微动效"""
+"""首页 — 对齐原型：山林照片 Hero、快捷入口卡片、功能模块、最近使用"""
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-    QFrame, QScrollArea, QGraphicsDropShadowEffect, QGraphicsOpacityEffect,
-    QSizePolicy
+    QFrame, QScrollArea, QSizePolicy, QPushButton
 )
-from PyQt6.QtCore import (
-    Qt, QTimer, QRectF, QPointF, QEasingCurve, QPropertyAnimation,
-    QSequentialAnimationGroup, QPauseAnimation, QParallelAnimationGroup
-)
+from PyQt6.QtCore import Qt, QTimer, QRectF, pyqtSignal, QVariantAnimation
 from PyQt6.QtGui import (
-    QFont, QPainter, QColor, QLinearGradient, QPainterPath,
-    QPen, QBrush, QRadialGradient, QConicalGradient
+    QFont, QPainter, QColor, QLinearGradient, QPainterPath, QPixmap
 )
-import math
-import random
+from datetime import datetime
 import os
 
-from src.ui.components.modern_widgets import ModernButton, GhostButton
-from src.ui.styles import C, RADIUS
-from src.ui.animations import (
-    ParticleBackground, AnimatedGradientWidget, AnimatedLabel,
-    fade_slide_up, fade_slide_up_stagger, count_up, smooth_fade_in,
-    pulse_glow
-)
+from src.ui.components.modern_widgets import GhostButton
+from src.ui.components.line_icons import LineIcon
+from src.ui.styles import C
+from src.ui.animations import count_up
+
+
+# ─── 配色（对齐薄荷绿原型） ─────────────────────────────────
+INK = "#164B36"          # 主文字 深林业绿
+INK_SUB = "#7E9C90"      # 次级文字
+GREEN = "#159B67"        # 主绿色
+GREEN_SOFT = "#3FC183"   # 渐变浅端
+GREEN_DEEP = "#1C9460"   # 渐变深端
+
+
+def _action_card_qss(primary=False):
+    """快捷入口卡片样式"""
+    if primary:
+        return f"""
+            QPushButton#homeActionCardPrimary {{
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+                    stop:0 {GREEN_SOFT}, stop:1 {GREEN_DEEP});
+                border: 1px solid {GREEN_DEEP};
+                border-radius: 14px;
+            }}
+            QPushButton#homeActionCardPrimary:hover {{
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+                    stop:0 #55D79B, stop:1 #22A76E);
+            }}
+            QPushButton#homeActionCardPrimary:pressed {{
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+                    stop:0 #37B279, stop:1 #178253);
+            }}
+        """
+    return f"""
+        QPushButton#homeActionCard {{
+            background: rgba(230,246,238,235);
+            border: 1px solid rgba(150,205,175,0.55);
+            border-radius: 14px;
+        }}
+        QPushButton#homeActionCard:hover {{
+            background: rgba(241,251,245,245);
+            border: 1px solid rgba(63,193,131,0.75);
+        }}
+        QPushButton#homeActionCard:pressed {{
+            background: #DCEEE4;
+        }}
+    """
+
+
+def _icon_box_qss(primary=False):
+    """卡片左侧图标底座样式"""
+    if primary:
+        return """
+            QFrame { background: rgba(255,255,255,48);
+                     border: 1px solid rgba(255,255,255,80); border-radius: 12px; }
+        """
+    return """
+        QFrame { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,
+                    stop:0 #FFFFFF, stop:1 #E9F8F1);
+                 border: 1px solid rgba(120,200,165,0.45); border-radius: 12px; }
+    """
+
+
+def _make_icon_box(icon_name, primary):
+    box = QFrame()
+    box.setFixedSize(44, 44)
+    box.setStyleSheet(_icon_box_qss(primary))
+    inner = QVBoxLayout(box)
+    inner.setContentsMargins(0, 0, 0, 0)
+    inner.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    inner.addWidget(LineIcon(icon_name, "#FFFFFF" if primary else GREEN, 24),
+                    alignment=Qt.AlignmentFlag.AlignCenter)
+    return box
 
 
 # ═══════════════════════════════════════════════════════════
-#  Hero 树木动画 — 更丰富的动态效果
+#  快捷入口卡片
 # ═══════════════════════════════════════════════════════════
 
-class TreeLandscapeWidget(QWidget):
-    """高级树木景观动画 — 多树、飘叶、动态光效"""
+class HomeActionCard(QPushButton):
+    """快速开始入口卡片：图标底座 + 标题 + 描述 + 右侧箭头"""
 
-    def __init__(self, parent=None):
+    def __init__(self, icon_name, title, description, primary=False, parent=None):
         super().__init__(parent)
-        self.setFixedSize(260, 240)
+        self._primary = primary
+        self.setObjectName("homeActionCardPrimary" if primary else "homeActionCard")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMinimumHeight(84)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setStyleSheet(_action_card_qss(primary))
+        self._build(icon_name, title, description)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self._primary:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        w, h = self.width(), self.height()
+        # 右下山林剪影装饰
+        for alpha, offset in ((26, 0), (16, 16)):
+            path = QPainterPath()
+            path.moveTo(w * 0.52, h)
+            path.cubicTo(w * 0.66, h - 46 - offset, w * 0.82, h - 18 - offset, w, h - 34 - offset)
+            path.lineTo(w, h)
+            path.closeSubpath()
+            painter.setBrush(QColor(255, 255, 255, alpha))
+            painter.drawPath(path)
+        painter.end()
+
+    def _build(self, icon_name, title, description):
+        row = QHBoxLayout(self)
+        row.setContentsMargins(16, 12, 16, 12)
+        row.setSpacing(12)
+        row.addWidget(_make_icon_box(icon_name, self._primary))
+
+        text_box = QVBoxLayout()
+        text_box.setSpacing(3)
+        heading = QLabel(title)
+        heading.setStyleSheet(
+            "color:#FFFFFF;font-size:14px;font-weight:700;background:transparent;"
+            if self._primary else
+            f"color:{INK};font-size:14px;font-weight:700;background:transparent;"
+        )
+        detail = QLabel(description)
+        detail.setStyleSheet(
+            "color:rgba(255,255,255,215);font-size:11px;background:transparent;"
+            if self._primary else
+            f"color:{INK_SUB};font-size:11px;background:transparent;"
+        )
+        text_box.addWidget(heading)
+        text_box.addWidget(detail)
+        row.addLayout(text_box, 1)
+
+        arrow = QLabel("›")
+        arrow.setStyleSheet(
+            "color:rgba(255,255,255,225);font-size:22px;font-weight:600;background:transparent;"
+            if self._primary else
+            "color:#8FCDB0;font-size:22px;font-weight:600;background:transparent;"
+        )
+        row.addWidget(arrow)
+
+
+class FeatureCard(QFrame):
+    """功能模块卡片：与快捷入口同款视觉，带点击信号"""
+
+    clicked = pyqtSignal()
+
+    def __init__(self, icon_name, title, desc, parent=None):
+        super().__init__(parent)
+        self.setObjectName("homeFeatureCard")
+        self.setMinimumHeight(84)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setStyleSheet(f"""
+            QFrame#homeFeatureCard {{
+                background: rgba(230,246,238,235);
+                border: 1px solid rgba(150,205,175,0.55);
+                border-radius: 14px;
+            }}
+            QFrame#homeFeatureCard:hover {{
+                background: rgba(241,251,245,245);
+                border: 1px solid rgba(63,193,131,0.75);
+            }}
+        """)
+        self._build(icon_name, title, desc)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
+
+    def _build(self, icon_name, title, desc):
+        row = QHBoxLayout(self)
+        row.setContentsMargins(16, 12, 16, 12)
+        row.setSpacing(12)
+        row.addWidget(_make_icon_box(icon_name, False))
+
+        text_box = QVBoxLayout()
+        text_box.setSpacing(3)
+        title_label = QLabel(title)
+        title_label.setStyleSheet(f"color:{INK};font-size:14px;font-weight:700;background:transparent;")
+        desc_label = QLabel(desc)
+        desc_label.setStyleSheet(f"color:{INK_SUB};font-size:11px;background:transparent;")
+        text_box.addWidget(title_label)
+        text_box.addWidget(desc_label)
+        row.addLayout(text_box, 1)
+
+        arrow = QLabel("›")
+        arrow.setStyleSheet("color:#8FCDB0;font-size:22px;font-weight:600;background:transparent;")
+        row.addWidget(arrow)
+
+
+# ═══════════════════════════════════════════════════════════
+#  Hero 照片横幅
+# ═══════════════════════════════════════════════════════════
+
+class HeroBanner(QFrame):
+    """Hero 照片横幅 — 多张山林照片自动轮播 + 淡入淡出切换。"""
+
+    index_changed = pyqtSignal(int)
+
+    def __init__(self, image_paths, parent=None, interval=6000):
+        super().__init__(parent)
+        self._images = [QPixmap(p) for p in image_paths]
+        self._images = [p for p in self._images if not p.isNull()]
+        self._index = 0
+        self._prev_index = 0
+        self._fade = 1.0
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
         self.setStyleSheet("background: transparent;")
-        self._time = 0
-        self._leaves = []
-        self._fireflies = []
 
-        # 初始化飘叶
-        for _ in range(15):
-            self._leaves.append({
-                'x': random.uniform(0, 260),
-                'y': random.uniform(0, 200),
-                'size': random.uniform(3, 8),
-                'speed': random.uniform(0.3, 0.8),
-                'sway': random.uniform(0, math.pi * 2),
-                'sway_speed': random.uniform(0.015, 0.04),
-                'rotation': random.uniform(0, 360),
-                'rot_speed': random.uniform(-0.8, 0.8),
-                'opacity': random.uniform(0.3, 0.7),
-            })
-
-        # 萤火虫
-        for _ in range(6):
-            self._fireflies.append({
-                'x': random.uniform(30, 230),
-                'y': random.uniform(20, 150),
-                'radius': random.uniform(2, 4),
-                'speed_x': random.uniform(-0.4, 0.4),
-                'speed_y': random.uniform(-0.3, 0.3),
-                'pulse': random.uniform(0, math.pi * 2),
-                'pulse_speed': random.uniform(0.03, 0.07),
-            })
+        self._fade_anim = QVariantAnimation(self)
+        self._fade_anim.setDuration(650)
+        self._fade_anim.setStartValue(0.0)
+        self._fade_anim.setEndValue(1.0)
+        self._fade_anim.valueChanged.connect(self._on_fade_changed)
 
         self._timer = QTimer(self)
-        self._timer.timeout.connect(self._tick)
-        self._timer.start(35)
+        self._timer.timeout.connect(self.next_image)
+        if len(self._images) > 1:
+            self._timer.start(interval)
 
-    def _tick(self):
-        self._time += 1
+    # ── 轮播控制 ──
+    def count(self):
+        return len(self._images)
 
-        for leaf in self._leaves:
-            leaf['y'] += leaf['speed']
-            leaf['sway'] += leaf['sway_speed']
-            leaf['rotation'] += leaf['rot_speed']
-            leaf['x'] += math.sin(leaf['sway']) * 0.5
-            if leaf['y'] > 250:
-                leaf['y'] = -20
-                leaf['x'] = random.uniform(0, 260)
+    def current_index(self):
+        return self._index
 
-        for ff in self._fireflies:
-            ff['x'] += ff['speed_x']
-            ff['y'] += ff['speed_y']
-            ff['pulse'] += ff['pulse_speed']
-            if ff['x'] < 0 or ff['x'] > 260:
-                ff['speed_x'] *= -1
-            if ff['y'] < 0 or ff['y'] > 200:
-                ff['speed_y'] *= -1
+    def next_image(self):
+        if len(self._images) > 1:
+            self.set_index((self._index + 1) % len(self._images))
 
+    def restart_auto(self):
+        """重置自动轮播计时（手动切换后调用，避免刚切换就再次切换）"""
+        if len(self._images) > 1:
+            self._timer.start()
+
+    def set_index(self, index):
+        if not self._images:
+            return
+        index = index % len(self._images)
+        if index == self._index:
+            return
+        self._prev_index = self._index
+        self._index = index
+        self._fade = 0.0
+        self._fade_anim.stop()
+        self._fade_anim.start()
+        self.index_changed.emit(self._index)
+
+    def _on_fade_changed(self, value):
+        self._fade = float(value)
         self.update()
+
+    # ── 绘制 ──
+    def _draw_photo(self, painter, pixmap, opacity, w, h):
+        painter.setOpacity(opacity)
+        scaled = pixmap.scaled(
+            self.size(),
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        x = max(0, (scaled.width() - w) // 2)
+        y = max(0, (scaled.height() - h) // 2)
+        painter.drawPixmap(0, 0, scaled.copy(x, y, w, h))
+        painter.setOpacity(1.0)
 
     def paintEvent(self, event):
         painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         w, h = self.width(), self.height()
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), 20, 20)
+        painter.setClipPath(path)
 
-        # 天空渐变
-        sky_grad = QLinearGradient(0, 0, 0, h)
-        sky_grad.setColorAt(0, QColor("#0D3B0E"))
-        sky_grad.setColorAt(0.3, QColor("#1A3A1A"))
-        sky_grad.setColorAt(0.7, QColor("#1B4D1B"))
-        sky_grad.setColorAt(1, QColor("#0A2A0A"))
-        painter.fillRect(0, 0, w, h, sky_grad)
+        if not self._images:
+            painter.fillRect(0, 0, w, h, QColor("#2E9E68"))
+        elif self._fade >= 1.0:
+            self._draw_photo(painter, self._images[self._index], 1.0, w, h)
+        else:
+            self._draw_photo(painter, self._images[self._prev_index], 1.0, w, h)
+            self._draw_photo(painter, self._images[self._index], self._fade, w, h)
 
-        # 月亮
-        moon_x = 200 + math.sin(self._time * 0.005) * 3
-        moon_y = 40 + math.cos(self._time * 0.006) * 2
-        moon_glow = QRadialGradient(QPointF(moon_x, moon_y), 55)
-        moon_glow.setColorAt(0, QColor(255, 250, 220, 40))
-        moon_glow.setColorAt(0.5, QColor(255, 250, 220, 15))
-        moon_glow.setColorAt(1, QColor(255, 250, 220, 0))
-        painter.setBrush(moon_glow)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(QPointF(moon_x, moon_y), 55, 55)
-
-        moon_grad = QRadialGradient(QPointF(moon_x - 2, moon_y - 2), 20)
-        moon_grad.setColorAt(0, QColor(255, 255, 240))
-        moon_grad.setColorAt(0.7, QColor(255, 245, 210))
-        moon_grad.setColorAt(1, QColor(255, 235, 180, 0))
-        painter.setBrush(moon_grad)
-        painter.drawEllipse(QPointF(moon_x, moon_y), 18, 18)
-
-        # 远山层次
-        painter.setPen(Qt.PenStyle.NoPen)
-        mountain_layers = [
-            (QColor(13, 55, 13), 0.5),
-            (QColor(20, 70, 20), 0.7),
-            (QColor(27, 85, 27), 0.85),
-        ]
-        for i, (color, y_factor) in enumerate(mountain_layers):
-            painter.setBrush(color)
-            path = QPainterPath()
-            base_y = h * y_factor + 30
-            path.moveTo(0, h)
-            path.quadTo(w * 0.2, base_y - 25 + i * 10, w * 0.35, base_y - 10)
-            path.quadTo(w * 0.5, base_y + 5, w * 0.65, base_y - 15)
-            path.quadTo(w * 0.85, base_y - 5 + i * 5, w, base_y - 10)
-            path.lineTo(w, h)
-            path.closeSubpath()
-            painter.drawPath(path)
-
-        # 地面
-        ground_grad = QLinearGradient(0, h - 30, 0, h)
-        ground_grad.setColorAt(0, QColor(20, 60, 20))
-        ground_grad.setColorAt(1, QColor(10, 40, 10))
-        painter.setBrush(ground_grad)
-        painter.drawRect(0, h - 30, w, 30)
-
-        # 萤火虫
-        for ff in self._fireflies:
-            alpha = 0.3 + 0.3 * math.sin(ff['pulse'])
-            c = QColor(180, 255, 150, int(alpha * 255))
-            glow = QRadialGradient(QPointF(ff['x'], ff['y']), ff['radius'] * 3)
-            glow.setColorAt(0, QColor(180, 255, 150, int(alpha * 200)))
-            glow.setColorAt(1, QColor(180, 255, 150, 0))
-            painter.setBrush(glow)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(QPointF(ff['x'], ff['y']), ff['radius'] * 3, ff['radius'] * 3)
-            painter.setBrush(QColor(220, 255, 200, int(alpha * 255)))
-            painter.drawEllipse(QPointF(ff['x'], ff['y']), ff['radius'], ff['radius'])
-
-        # 树木群
-        trees = [
-            (30, h - 45, 0.7, 0),
-            (70, h - 55, 0.9, 1.5),
-            (110, h - 40, 0.65, 3),
-            (145, h - 50, 0.85, 1),
-            (180, h - 42, 0.72, 2.5),
-            (220, h - 48, 0.78, 0.5),
-        ]
-
-        for x, y, scale, phase in trees:
-            sway = math.sin(self._time * 0.025 + phase) * 2.5
-            self._draw_tree(painter, x + sway, y, scale)
-
-        # 飘落叶片
-        for leaf in self._leaves:
-            painter.save()
-            painter.translate(leaf['x'], leaf['y'])
-            painter.rotate(leaf['rotation'])
-
-            alpha = leaf['opacity'] * (0.6 + 0.4 * math.sin(leaf['sway']))
-            c = QColor(100, 180, 100, int(alpha * 255))
-            painter.setBrush(c)
-            painter.setPen(Qt.PenStyle.NoPen)
-
-            s = leaf['size']
-            path = QPainterPath()
-            path.moveTo(s * 0.5, 0)
-            path.quadTo(s * 0.85, s * 0.25, s * 0.65, s * 0.6)
-            path.quadTo(s * 0.5, s * 0.9, s * 0.5, s * 0.9)
-            path.quadTo(s * 0.5, s * 0.9, s * 0.35, s * 0.6)
-            path.quadTo(s * 0.15, s * 0.25, s * 0.5, 0)
-            painter.drawPath(path)
-
-            painter.restore()
+        # 浅色薄雾罩：让深色标题清晰（对齐原型）
+        painter.fillRect(0, 0, w, h, QColor(240, 252, 246, 116))
+        left_grad = QLinearGradient(0, 0, w * 0.66, 0)
+        left_grad.setColorAt(0.0, QColor(240, 252, 246, 152))
+        left_grad.setColorAt(1.0, QColor(240, 252, 246, 0))
+        painter.fillRect(0, 0, w, h, left_grad)
 
         painter.end()
-
-    def _draw_tree(self, painter, x, y, scale):
-        """绘制单棵树 — 更丰富的细节"""
-        painter.save()
-        painter.translate(x, y)
-        painter.scale(scale, scale)
-
-        # 树干
-        trunk_grad = QLinearGradient(-3, -30, 3, 0)
-        trunk_grad.setColorAt(0, QColor(60, 40, 20))
-        trunk_grad.setColorAt(0.5, QColor(80, 50, 25))
-        trunk_grad.setColorAt(1, QColor(50, 30, 15))
-        painter.setBrush(trunk_grad)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawRect(-3, -28, 6, 28)
-
-        # 树冠 5 层 — 更立体
-        layer_colors = [
-            ("#1A5C1A", "#2E7D32"),
-            ("#1B6B1B", "#338A33"),
-            ("#1F7A1F", "#3A9A3A"),
-            ("#238823", "#43A047"),
-            ("#2E9E2E", "#4CAF50"),
-        ]
-
-        base_y = -38
-        for i, (dark, light) in enumerate(layer_colors):
-            y_pos = base_y - i * 10
-            size_x = 16 - i * 1.5
-            size_y = 12 - i * 1.2
-
-            crown_grad = QLinearGradient(0, y_pos - size_y, 0, y_pos + 2)
-            crown_grad.setColorAt(0, QColor(light))
-            crown_grad.setColorAt(0.6, QColor(dark))
-            crown_grad.setColorAt(1, QColor(_darken_hex(dark, 20)))
-
-            painter.setBrush(crown_grad)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(QPointF(0, y_pos), size_x, size_y)
-
-        painter.restore()
-
-
-def _darken_hex(hex_color, amount):
-    """将十六进制颜色变暗"""
-    c = QColor(hex_color)
-    c.setRed(max(0, c.red() - amount))
-    c.setGreen(max(0, c.green() - amount))
-    c.setBlue(max(0, c.blue() - amount))
-    return c
-
-
-# ═══════════════════════════════════════════════════════════
-#  高级功能卡片
-# ═══════════════════════════════════════════════════════════
-
-class FeatureCard(QFrame):
-    """带悬浮动效的高级功能卡片"""
-
-    def __init__(self, emoji, title, desc, accent_color="#C8A951", parent=None):
-        super().__init__(parent)
-        self._accent = accent_color
-        self._is_hovered = False
-        self.setFixedSize(160, 110)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-
-        # 阴影
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(12)
-        shadow.setOffset(0, 2)
-        shadow.setColor(QColor(0, 0, 0, 25))
-        self.setGraphicsEffect(shadow)
-
-        self._setup_style()
-        self._build(emoji, title, desc)
-
-    def _setup_style(self):
-        self.setStyleSheet(f"""
-            QFrame {{
-                background: {C['surface']};
-                border: 1px solid {C['border_light']};
-                border-radius: {RADIUS['card']}px;
-            }}
-        """)
-
-    def _build(self, emoji, title, desc):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(6)
-
-        # 图标区
-        icon_container = QFrame()
-        icon_container.setFixedSize(44, 44)
-        icon_container.setStyleSheet(f"""
-            QFrame {{
-                background: qlineargradient(x1:0,y1:0,x2:1,y2:1,
-                    stop:0 {self._accent},
-                    stop:1 {_lighten_hex(self._accent, 30)});
-                border-radius: 12px;
-            }}
-        """)
-        icon_layout = QVBoxLayout(icon_container)
-        icon_layout.setContentsMargins(0, 0, 0, 0)
-        icon_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon_label = QLabel(emoji)
-        icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon_label.setFont(QFont("", 20))
-        icon_layout.addWidget(icon_label)
-        layout.addWidget(icon_container)
-
-        # 标题
-        title_label = QLabel(title)
-        title_label.setFont(QFont("Microsoft YaHei", 12, QFont.Weight.Bold))
-        title_label.setStyleSheet(f"color: {C['text_primary']};")
-        layout.addWidget(title_label)
-
-        # 描述
-        desc_label = QLabel(desc)
-        desc_label.setFont(QFont("Microsoft YaHei", 9))
-        desc_label.setStyleSheet(f"color: {C['text_secondary']};")
-        desc_label.setWordWrap(True)
-        layout.addWidget(desc_label)
-
-
-def _lighten_hex(hex_color, amount):
-    """将十六进制颜色变亮"""
-    c = QColor(hex_color)
-    c.setRed(min(255, c.red() + amount))
-    c.setGreen(min(255, c.green() + amount))
-    c.setBlue(min(255, c.blue() + amount))
-    return c.name()
 
 
 # ═══════════════════════════════════════════════════════════
@@ -341,7 +315,7 @@ def _lighten_hex(hex_color, amount):
 # ═══════════════════════════════════════════════════════════
 
 class HomeWidget(QWidget):
-    """首页 — 高级感设计"""
+    """首页 — 对齐薄荷绿原型布局"""
 
     def __init__(self, data_manager, reports_dir="dist/reports", parent=None):
         super().__init__(parent)
@@ -351,235 +325,275 @@ class HomeWidget(QWidget):
         self._stat_targets = [0, 0, 0]
         self._setup_ui()
 
+    # ─────────────── 构建 ───────────────
+
     def _setup_ui(self):
-        # 根布局
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 0, 20, 6)
+        root.setSpacing(0)
+        self.setStyleSheet("background: transparent;")
 
-        # 背景色
-        self.setStyleSheet("background: #0A0F0A;")
+        root.addWidget(self._build_topbar())
 
-        # ── Hero 区域 ──
-        hero = QFrame()
-        hero.setFixedHeight(260)
-        hero.setStyleSheet("background: transparent; border: none;")
-
-        # 动态渐变背景层
-        self._hero_gradient = AnimatedGradientWidget(hero)
-        self._hero_particles = ParticleBackground(hero)
-
-        # 让背景层随 hero 尺寸自动缩放
-        def _resize_hero_bg(event):
-            QFrame.resizeEvent(hero, event)
-            self._hero_gradient.setGeometry(hero.rect())
-            self._hero_particles.setGeometry(hero.rect())
-        hero.resizeEvent = _resize_hero_bg
-
-        # Hero 内容
-        hero_content = QWidget(hero)
-        hero_content.setStyleSheet("background: transparent;")
-        hero_layout = QHBoxLayout(hero_content)
-        hero_layout.setContentsMargins(50, 0, 50, 0)
-        hero_layout.setSpacing(40)
-
-        # 左侧文字区
-        text_area = QWidget()
-        text_area.setStyleSheet("background: transparent;")
-        text_layout = QVBoxLayout(text_area)
-        text_layout.setContentsMargins(0, 30, 0, 30)
-        text_layout.setSpacing(10)
-
-        # 顶部标签
-        tag = QLabel("— 林业调查数字化平台 —")
-        tag.setFont(QFont("Microsoft YaHei", 10, QFont.Weight.Light))
-        tag.setStyleSheet(f"color: {C['gold_light']}; letter-spacing: 3px;")
-        text_layout.addWidget(tag)
-
-        # 主标题
-        title = QLabel("伐区调查管理系统")
-        title.setFont(QFont("Microsoft YaHei", 36, QFont.Weight.Bold))
-        title.setStyleSheet("color: white;")
-        text_layout.addWidget(title)
-
-        # 副标题
-        sub = QLabel("精准计算 · 智能分析 · 标准导出")
-        sub.setFont(QFont("Microsoft YaHei", 14, QFont.Weight.Light))
-        sub.setStyleSheet("color: rgba(255,255,255,0.7);")
-        text_layout.addWidget(sub)
-
-        # 分隔线
-        divider = QFrame()
-        divider.setFixedHeight(2)
-        divider.setFixedWidth(60)
-        divider.setStyleSheet(f"background: {C['gold']}; border-radius: 1px; border: none;")
-        text_layout.addWidget(divider)
-
-        # 统计数字区
-        stats_row = QHBoxLayout()
-        stats_row.setSpacing(32)
-
-        self._stat_labels = []
-        self._stat_desc_labels = []
-        stat_labels = ["已处理小班", "计算记录", "导出报表"]
-
-        for label in stat_labels:
-            stat_widget = QWidget()
-            stat_widget.setStyleSheet("background: transparent;")
-            stat_layout = QVBoxLayout(stat_widget)
-            stat_layout.setContentsMargins(0, 0, 0, 0)
-            stat_layout.setSpacing(2)
-
-            val_label = QLabel("0")
-            val_label.setFont(QFont("Microsoft YaHei", 28, QFont.Weight.Bold))
-            val_label.setStyleSheet(f"color: {C['gold_light']};")
-            stat_layout.addWidget(val_label)
-            self._stat_labels.append(val_label)
-
-            lbl_label = QLabel(label)
-            lbl_label.setFont(QFont("Microsoft YaHei", 11, QFont.Weight.Light))
-            lbl_label.setStyleSheet("color: rgba(255,255,255,0.6);")
-            stat_layout.addWidget(lbl_label)
-            self._stat_desc_labels.append(lbl_label)
-
-            stats_row.addWidget(stat_widget)
-
-        stats_row.addStretch()
-        text_layout.addLayout(stats_row)
-        text_layout.addStretch()
-        hero_layout.addWidget(text_area, 1)
-
-        # 右侧树木景观
-        tree_widget = TreeLandscapeWidget()
-        tree_widget.setStyleSheet("background: transparent;")
-        hero_layout.addWidget(tree_widget)
-
-        layout.addWidget(hero)
-
-        # ── 主内容区 ──
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-
-        scroll_content = QWidget()
-        scroll_content.setStyleSheet("background: #0A0F0A;")
-        content_layout = QVBoxLayout(scroll_content)
-        content_layout.setContentsMargins(40, 32, 40, 32)
-        content_layout.setSpacing(24)
-
-        # ── 快速开始按钮区 ──
-        btn_section = self._create_section_card()
-        btn_inner = QVBoxLayout(btn_section)
-        btn_inner.setContentsMargins(32, 24, 32, 24)
-        btn_inner.setSpacing(14)
-
-        section_title = QLabel("快速开始")
-        section_title.setFont(QFont("Microsoft YaHei", 16, QFont.Weight.Bold))
-        section_title.setStyleSheet(f"color: {C['text_primary']};")
-        btn_inner.addWidget(section_title)
-
-        btn_row = QHBoxLayout()
-        btn_row.setSpacing(14)
-
-        self.btn_new = ModernButton("新建调查", color=C["forest_glow"])
-        self.btn_new.setFixedHeight(52)
-        self.btn_new.setFont(QFont("Microsoft YaHei", 14, QFont.Weight.Medium))
-        self.btn_new.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_new.setMinimumWidth(140)
-
-        self.btn_history = GhostButton("历史记录")
-        self.btn_history.setFixedHeight(52)
-        self.btn_history.setFont(QFont("Microsoft YaHei", 14, QFont.Weight.Medium))
-        self.btn_history.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_history.setMinimumWidth(140)
-        self.btn_history.setStyleSheet(f"""
-            QPushButton {{
-                border-radius: 10px;
-                border: 2px solid {C['forest_glow']};
-                color: {C['forest_glow']};
-                background: transparent;
-                font-size: 14px;
-                font-weight: 500;
-            }}
-            QPushButton:hover {{
-                background: {C['primary_bg']};
-                border-color: {C['gold']};
-                color: {C['gold_dark']};
-            }}
+        scroll.setStyleSheet("""
+            QScrollArea { border: none; background: transparent; }
+            QScrollArea > QWidget > QWidget { background: transparent; }
+            QScrollBar:vertical { border: none; background: rgba(214,236,225,180);
+                                   width: 6px; border-radius: 3px; }
+            QScrollBar::handle:vertical { background: #9FC5B4; border-radius: 3px; min-height: 32px; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; border: none; }
         """)
+        scroll.viewport().setAutoFillBackground(False)
+        scroll.viewport().setStyleSheet("background: transparent;")
 
-        self.btn_euca = GhostButton("桉树专项")
-        self.btn_euca.setFixedHeight(52)
-        self.btn_euca.setFont(QFont("Microsoft YaHei", 14, QFont.Weight.Medium))
-        self.btn_euca.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_euca.setMinimumWidth(140)
-        self.btn_euca.setStyleSheet(f"""
-            QPushButton {{
-                border-radius: 10px;
-                border: 2px solid {C['gold']};
-                color: {C['gold']};
-                background: transparent;
-                font-size: 14px;
-                font-weight: 500;
-            }}
-            QPushButton:hover {{
-                background: {C['gold_bg']};
-                border-color: {C['gold_dark']};
-                color: {C['gold_dark']};
-            }}
-        """)
+        content = QWidget()
+        content.setStyleSheet("background: transparent;")
+        content.setAutoFillBackground(False)
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 16)
+        layout.setSpacing(12)
 
-        btn_row.addWidget(self.btn_new)
-        btn_row.addWidget(self.btn_history)
-        btn_row.addWidget(self.btn_euca)
-        btn_row.addStretch()
-        btn_inner.addLayout(btn_row)
+        layout.addWidget(self._build_hero())
+        layout.addWidget(self._build_quick_section())
+        layout.addWidget(self._build_modules_section())
+        layout.addWidget(self._build_recent_section())
+        layout.addStretch()
 
-        content_layout.addWidget(btn_section)
+        scroll.setWidget(content)
+        root.addWidget(scroll, 1)
 
-        # ── 功能模块卡片区 ──
-        cards_section = self._create_section_card()
-        cards_layout = QVBoxLayout(cards_section)
-        cards_layout.setContentsMargins(32, 24, 32, 24)
-        cards_layout.setSpacing(16)
+    def _build_topbar(self):
+        bar = QWidget()
+        bar.setFixedHeight(46)
+        bar.setStyleSheet("background: transparent;")
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(6, 0, 6, 0)
+        row.setSpacing(10)
+        row.addStretch()
 
-        cards_title = QLabel("功能模块")
-        cards_title.setFont(QFont("Microsoft YaHei", 16, QFont.Weight.Bold))
-        cards_title.setStyleSheet(f"color: {C['text_primary']};")
-        cards_layout.addWidget(cards_title)
+        dot = QLabel("●")
+        dot.setStyleSheet(f"color:{GREEN};font-size:10px;background:transparent;")
+        row.addWidget(dot)
 
-        cards_row = QHBoxLayout()
-        cards_row.setSpacing(16)
+        online = QLabel("系统在线")
+        online.setStyleSheet(f"color:{INK};font-size:12px;background:transparent;")
+        row.addWidget(online)
 
-        card_configs = [
-            ("📁", "模板管理", "导入和管理伐区模板", "#4CAF50"),
-            ("📝", "数据录入", "录入调查数据", "#2196F3"),
-            ("📊", "计算结果", "查看计算结果", "#FF9800"),
-            ("📦", "报表导出", "导出标准报表", "#9C27B0"),
+        row.addWidget(self._topbar_divider())
+
+        self.clock_label = QLabel()
+        self.clock_label.setStyleSheet(f"color:#4C6E60;font-size:12px;background:transparent;")
+        row.addWidget(self.clock_label)
+
+        self._clock_timer = QTimer(self)
+        self._clock_timer.timeout.connect(self._refresh_clock)
+        self._clock_timer.start(1000)
+        self._refresh_clock()
+        return bar
+
+    @staticmethod
+    def _topbar_divider():
+        line = QLabel("|")
+        line.setStyleSheet("color:rgba(120,160,140,110);font-size:12px;background:transparent;")
+        return line
+
+    def _build_hero(self):
+        # src/ui/pages/home_page.py → 上溯四级到项目根目录
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__)))))
+        hero_paths = [
+            os.path.join(project_root, "assets", "home-hero.png"),
+            os.path.join(project_root, "assets", "hero-2.png"),
         ]
+        hero = HeroBanner(hero_paths)
+        hero.setFixedHeight(196)
+        self._hero = hero
 
-        self._feature_cards = []
-        for emoji, title, desc, accent in card_configs:
-            card = FeatureCard(emoji, title, desc, accent)
-            self._feature_cards.append(card)
-            cards_row.addWidget(card)
+        lay = QVBoxLayout(hero)
+        lay.setContentsMargins(36, 22, 34, 14)
+        lay.setSpacing(4)
 
-        cards_row.addStretch()
-        cards_layout.addLayout(cards_row)
+        title = QLabel("伐区调查管理系统")
+        title.setFont(QFont("Microsoft YaHei", 30, QFont.Weight.Bold))
+        title.setStyleSheet("color:#0F4F35;background:transparent;")
+        lay.addWidget(title)
 
-        content_layout.addWidget(cards_section)
+        sub = QLabel("— 精准调查 · 科学管理 · 绿色发展 —")
+        sub.setStyleSheet("color:#2C6A50;font-size:14px;background:transparent;")
+        lay.addWidget(sub)
 
-        # ── 最近使用区域 ──
-        recent_section = self._create_section_card()
-        recent_layout = QVBoxLayout(recent_section)
-        recent_layout.setContentsMargins(32, 24, 32, 24)
-        recent_layout.setSpacing(12)
+        lay.addStretch()
 
-        recent_title = QLabel("最近使用")
-        recent_title.setFont(QFont("Microsoft YaHei", 16, QFont.Weight.Bold))
-        recent_title.setStyleSheet(f"color: {C['text_primary']};")
-        recent_layout.addWidget(recent_title)
+        # 统计项：玻璃质感小卡片（对齐原型）
+        stats_row = QHBoxLayout()
+        stats_row.setSpacing(10)
+        self._stat_labels = []
+        self._stat_desc_labels = []
+        stat_configs = (("tree", "已处理小班"), ("chart", "计算记录"), ("export", "导出报表"))
+        for icon_name, caption in stat_configs:
+            stats_row.addWidget(self._hero_stat(icon_name, caption))
+        stats_row.addStretch()
+        lay.addLayout(stats_row)
+
+        lay.addSpacing(10)
+
+        # 轮播指示点：数量与照片数量一致，可点击切换
+        self._hero_dots = []
+        dots_row = QHBoxLayout()
+        dots_row.setSpacing(6)
+        for i in range(max(1, hero.count())):
+            dot = QPushButton()
+            dot.setFixedSize(9, 9)
+            dot.setCursor(Qt.CursorShape.PointingHandCursor)
+            dot.setFlat(True)
+            dot.clicked.connect(lambda _=False, idx=i: self._switch_hero(idx))
+            dots_row.addWidget(dot)
+            self._hero_dots.append(dot)
+        dots_row.addStretch()
+        lay.addLayout(dots_row)
+        self._sync_hero_dots(0)
+        hero.index_changed.connect(self._sync_hero_dots)
+        return hero
+
+    def _switch_hero(self, index):
+        """点击指示点切换 Hero 照片，并重置自动轮播节奏"""
+        if not hasattr(self, "_hero"):
+            return
+        self._hero.set_index(index)
+        self._hero.restart_auto()
+
+    def _sync_hero_dots(self, active_index):
+        for i, dot in enumerate(getattr(self, "_hero_dots", [])):
+            if i == active_index:
+                dot.setStyleSheet("""
+                    QPushButton { background: #1E9A62; border: none; border-radius: 5px; }
+                """)
+            else:
+                dot.setStyleSheet("""
+                    QPushButton { background: rgba(30,120,80,90); border: none; border-radius: 4px; }
+                    QPushButton:hover { background: rgba(30,120,80,150); }
+                """)
+
+    def _hero_stat(self, icon_name, caption):
+        """玻璃质感统计小卡片：图标 + 数值 + 说明"""
+        tile = QFrame()
+        tile.setObjectName("heroStatTile")
+        tile.setStyleSheet("""
+            QFrame#heroStatTile {
+                background: rgba(255,255,255,150);
+                border: 1px solid rgba(255,255,255,220);
+                border-radius: 14px;
+            }
+        """)
+        tile.setFixedWidth(188)
+        row = QHBoxLayout(tile)
+        row.setContentsMargins(13, 11, 16, 11)
+        row.setSpacing(11)
+
+        icon_box = QFrame()
+        icon_box.setFixedSize(40, 40)
+        icon_box.setStyleSheet("""
+            QFrame { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,
+                        stop:0 #FFFFFF, stop:1 #DDF3E7);
+                     border: 1px solid rgba(120,200,165,0.45); border-radius: 11px; }
+        """)
+        box_lay = QVBoxLayout(icon_box)
+        box_lay.setContentsMargins(0, 0, 0, 0)
+        box_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box_lay.addWidget(LineIcon(icon_name, GREEN, 22), alignment=Qt.AlignmentFlag.AlignCenter)
+
+        box = QVBoxLayout()
+        box.setSpacing(0)
+        value = QLabel("0")
+        value.setFont(QFont("Microsoft YaHei", 21, QFont.Weight.Bold))
+        value.setStyleSheet("color:#12402C;background:transparent;")
+        caption_label = QLabel(caption)
+        caption_label.setStyleSheet("color:#3F6B58;font-size:11px;background:transparent;")
+        box.addWidget(value)
+        box.addWidget(caption_label)
+
+        row.addWidget(icon_box)
+        row.addLayout(box)
+
+        self._stat_labels.append(value)
+        self._stat_desc_labels.append(caption_label)
+        return tile
+
+    def _build_quick_section(self):
+        card = self._create_section_card()
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(20, 14, 20, 16)
+        lay.setSpacing(12)
+        lay.addWidget(self._section_heading("⚡", "快速开始", "一键进入核心功能，开启高效工作"))
+
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        self.btn_new = HomeActionCard("tree", "新建调查", "开始新的伐区调查", primary=True)
+        self.btn_history = HomeActionCard("history", "历史记录", "查看历史调查数据")
+        self.btn_euca = HomeActionCard("chart", "桉树专项", "专项数据计算与分析")
+        self.btn_tour = HomeActionCard("measure", "产品导览", "快速了解系统功能")
+        for button in (self.btn_new, self.btn_history, self.btn_euca, self.btn_tour):
+            row.addWidget(button, 1)
+        lay.addLayout(row)
+        return card
+
+    def _build_modules_section(self):
+        card = self._create_section_card()
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(20, 14, 20, 16)
+        lay.setSpacing(12)
+        lay.addWidget(self._section_heading("▦", "功能模块", "多种专业功能，满足不同工作需求"))
+
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        card_configs = [
+            ("template", "模板管理", "导入和管理伐区模板"),
+            ("entry", "数据录入", "录入调查数据"),
+            ("result", "计算结果", "查看计算结果"),
+            ("export", "报表导出", "导出标准报表"),
+        ]
+        self.feature_cards = []
+        for icon_name, title, desc in card_configs:
+            feature = FeatureCard(icon_name, title, desc)
+            row.addWidget(feature, 1)
+            self.feature_cards.append(feature)
+        lay.addLayout(row)
+        return card
+
+    def _build_recent_section(self):
+        card = self._create_section_card()
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(20, 14, 20, 16)
+        lay.setSpacing(10)
+
+        header = QHBoxLayout()
+        header.addWidget(self._section_heading("◷", "最近使用", "快速继续上次的工作"))
+        header.addStretch()
+        self.btn_recent_all = GhostButton("查看全部  ›")
+        self.btn_recent_all.setFixedHeight(32)
+        self.btn_recent_all.setStyleSheet(f"""
+            QPushButton {{
+                background: transparent;
+                color: {GREEN};
+                border: 1px solid rgba(63,193,131,0.65);
+                border-radius: 16px;
+                padding: 0 14px;
+                font-size: 11px;
+                font-weight: 600;
+            }}
+            QPushButton:hover {{
+                background: rgba(63,193,131,0.12);
+            }}
+        """)
+        header.addWidget(self.btn_recent_all)
+        lay.addLayout(header)
+
+        self.recent_empty = self._build_empty_state()
+        lay.addWidget(self.recent_empty)
 
         self.recent_list = QListWidget()
         self.recent_list.setStyleSheet(f"""
@@ -587,60 +601,92 @@ class HomeWidget(QWidget):
                 background: transparent;
                 border: none;
                 font-size: 13px;
-                padding: 4px;
+                padding: 2px;
             }}
             QListWidget::item {{
-                padding: 12px 16px;
+                padding: 10px 12px;
                 border-radius: 10px;
-                margin: 3px 0;
-                background: {C['bg']};
+                margin: 2px 0;
+                color: {INK};
+                background: rgba(232,248,240,190);
                 border: 1px solid transparent;
             }}
             QListWidget::item:selected {{
-                background: {C['primary_bg']};
-                border: 1px solid {C['forest_soft']};
-                color: {C['forest_deep']};
+                background: rgba(199,240,220,220);
+                border: 1px solid rgba(63,193,131,0.55);
+                color: {INK};
             }}
             QListWidget::item:hover {{
-                background: {C['primary_bg']};
-                border: 1px solid {C['forest_soft']};
+                background: rgba(199,240,220,190);
+                border: 1px solid rgba(63,193,131,0.45);
             }}
         """)
-        recent_layout.addWidget(self.recent_list)
-
-        content_layout.addWidget(recent_section)
-        content_layout.addStretch()
-
-        scroll.setWidget(scroll_content)
-        layout.addWidget(scroll)
-
-    def _create_section_card(self):
-        """创建统一的毛玻璃效果区域卡片"""
-        card = QFrame()
-        card.setStyleSheet(f"""
-            QFrame {{
-                background: rgba(255,255,255,0.95);
-                border: 1px solid {C['border_light']};
-                border-radius: {RADIUS['xl']}px;
-            }}
-        """)
-
-        # 阴影
-        shadow = QGraphicsDropShadowEffect(card)
-        shadow.setBlurRadius(20)
-        shadow.setOffset(0, 4)
-        shadow.setColor(QColor(0, 0, 0, 30))
-        card.setGraphicsEffect(shadow)
-
+        lay.addWidget(self.recent_list)
         return card
 
+    def _build_empty_state(self):
+        widget = QWidget()
+        widget.setMinimumHeight(112)
+        widget.setStyleSheet("""
+            QWidget { background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
+                        stop:0 rgba(240,252,246,140), stop:1 rgba(226,246,236,150));
+                      border-radius: 12px; }
+        """)
+        lay = QVBoxLayout(widget)
+        lay.setContentsMargins(0, 18, 0, 18)
+        lay.setSpacing(8)
+        lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(LineIcon("history", "#A9CFBE", 34), alignment=Qt.AlignmentFlag.AlignCenter)
+        label = QLabel("暂无最近使用记录")
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setStyleSheet(f"color:{INK_SUB};font-size:12px;background:transparent;")
+        lay.addWidget(label, alignment=Qt.AlignmentFlag.AlignCenter)
+        return widget
+
+    @staticmethod
+    def _section_heading(icon_text, title, description):
+        widget = QWidget()
+        widget.setStyleSheet("background:transparent;")
+        row = QHBoxLayout(widget)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        icon = QLabel(icon_text)
+        icon.setStyleSheet(f"color:{GREEN};font-size:18px;font-weight:700;background:transparent;")
+        title_label = QLabel(title)
+        title_label.setFont(QFont("Microsoft YaHei", 15, QFont.Weight.Bold))
+        title_label.setStyleSheet(f"color:{INK};background:transparent;")
+        description_label = QLabel(description)
+        description_label.setStyleSheet(f"color:{INK_SUB};font-size:11px;background:transparent;")
+        row.addWidget(icon)
+        row.addWidget(title_label)
+        row.addWidget(description_label)
+        row.addStretch()
+        return widget
+
+    @staticmethod
+    def _create_section_card():
+        """首页内容分区卡片"""
+        card = QFrame()
+        card.setObjectName("homeSectionCard")
+        card.setStyleSheet("""
+            QFrame#homeSectionCard {
+                background: rgba(230,246,238,232);
+                border: 1px solid rgba(150,205,175,0.55);
+                border-radius: 18px;
+            }
+        """)
+        return card
+
+    # ─────────────── 数据刷新 ───────────────
+
+    def _refresh_clock(self):
+        self.clock_label.setText(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+
     def showEvent(self, event):
-        """页面显示时触发入场动画"""
         super().showEvent(event)
         self.refresh_stats()
         if not self._anim_started:
             self._anim_started = True
-            # 延迟触发，等待布局完成
             QTimer.singleShot(100, self._play_entrance_animations)
 
     def refresh_stats(self):
@@ -661,7 +707,6 @@ class HomeWidget(QWidget):
                                     if f.lower().endswith('.pdf')])
 
             self._stat_targets = [subcomp_count, record_count, report_count]
-            # 非动画状态下直接显示数值
             for label, target in zip(self._stat_labels, self._stat_targets):
                 label.setText(str(target))
         except Exception as e:
@@ -669,14 +714,9 @@ class HomeWidget(QWidget):
             self._stat_targets = [0, 0, 0]
 
     def _play_entrance_animations(self):
-        """播放入场动画序列"""
-        # 统计数字滚动
+        """统计数字滚动入场"""
         for label, target in zip(self._stat_labels, self._stat_targets):
             QTimer.singleShot(200, lambda l=label, t=target: count_up(l, t, duration=1200))
-
-        # 功能卡片交错入场
-        for i, card in enumerate(self._feature_cards):
-            QTimer.singleShot(300 + i * 100, lambda c=card: fade_slide_up(c, duration=500))
 
     def _format_recent_item(self, item):
         """格式化历史记录为最近使用列表文本"""
@@ -701,6 +741,9 @@ class HomeWidget(QWidget):
         history = self.data_manager.get_history_list()
         for item in history[:5]:
             text = self._format_recent_item(item)
-            icon = QListWidgetItem(text)
-            icon.setData(Qt.ItemDataRole.UserRole, item)
-            self.recent_list.addItem(icon)
+            entry = QListWidgetItem(text)
+            entry.setData(Qt.ItemDataRole.UserRole, item)
+            self.recent_list.addItem(entry)
+        has_recent = self.recent_list.count() > 0
+        self.recent_empty.setVisible(not has_recent)
+        self.recent_list.setVisible(has_recent)

@@ -13,13 +13,14 @@ from src.ui.components.modern_widgets import (
     ModernButton, ModernLineEdit, ModernComboBox, ModernDoubleSpinBox, GhostButton
 )
 from src.ui.styles import C, RADIUS
+from src.core.updater import APP_VERSION
 
 
 def _panel_card(parent=None):
     card = QFrame(parent)
     card.setStyleSheet(f"""
         QFrame {{
-            background: {C['surface']};
+            background: {C['card']};
             border: 1px solid {C['border_light']};
             border-radius: {RADIUS['card']}px;
         }}
@@ -91,7 +92,7 @@ class GeneralSettingsPanel(QWidget):
             "default_update_level": ModernComboBox(),
             "default_update_method": ModernComboBox(),
         }
-        self.default_inputs["default_species"].addItems(["杉木", "松木", "桉树"])
+        self.default_inputs["default_species"].addItems(["杉木", "松木", "桉树", "软阔"])
         self.default_inputs["default_forest_type"].addItems(["一般用材林", "生态公益林", "经济林", "薪炭林", "特用林"])
         self.default_inputs["default_origin"].addItems(["人工", "天然", "飞播"])
         self.default_inputs["default_cut_type"].addItems(["皆伐", "主伐", "抚育"])
@@ -203,7 +204,7 @@ class FormulaSettingsPanel(QWidget):
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(16)
 
-        for species in ['杉木', '松木', '桉树']:
+        for species in ['杉木', '松木', '桉树', '软阔']:
             card = _panel_card()
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(20, 16, 20, 16)
@@ -223,7 +224,7 @@ class FormulaSettingsPanel(QWidget):
             row.addStretch()
             card_layout.addLayout(row)
 
-            card_layout.addWidget(QLabel('出材率 (%)'))
+            card_layout.addWidget(QLabel('总出材率（占蓄积量，%）'))
             output_table = QTableWidget()
             output_table.setColumnCount(2)
             output_table.setHorizontalHeaderLabels(['径阶', '比例'])
@@ -243,13 +244,14 @@ class FormulaSettingsPanel(QWidget):
             output_btn_row.addStretch()
             card_layout.addLayout(output_btn_row)
 
-            card_layout.addWidget(QLabel('规格材率 (%)'))
+            card_layout.addWidget(QLabel('规格材率（占蓄积量，%）'))
             spec_table = QTableWidget()
             spec_table.setColumnCount(2)
             spec_table.setHorizontalHeaderLabels(['径阶', '比例'])
             spec_table.horizontalHeader().setStretchLastSection(True)
             spec_table.setMinimumHeight(120)
             card_layout.addWidget(spec_table)
+            card_layout.addWidget(QLabel('小材率按“总出材率－规格材率”计算；两项比例均以该径阶蓄积量为基数。'))
 
             spec_btn_row = QHBoxLayout()
             btn_add_spec = ModernButton('添加径阶行', color=C['blue'])
@@ -383,15 +385,23 @@ class PathSettingsPanel(QWidget):
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(24, 20, 24, 20)
         card_layout.setSpacing(14)
-        card_layout.addWidget(_panel_title("数据与报表目录"))
+        card_layout.addWidget(_panel_title("数据、缓存与图层目录"))
+        path_hint = QLabel("系统缓存目录保存图层恢复清单，图层目录保存 GeoPackage 副本；更改图层目录只影响之后添加的图层。")
+        path_hint.setWordWrap(True)
+        path_hint.setStyleSheet(f"font-size:11px;color:{C['text_muted']};")
+        card_layout.addWidget(path_hint)
 
         self.path_inputs = {
             "data_dir": ModernLineEdit(),
             "report_dir": ModernLineEdit(),
+            "cache_dir": ModernLineEdit(),
+            "map_layer_dir": ModernLineEdit(),
         }
         path_labels = {
             "data_dir": "历史数据目录",
             "report_dir": "报表输出目录",
+            "cache_dir": "系统缓存目录",
+            "map_layer_dir": "地图图层保存目录",
         }
         for key, label in path_labels.items():
             row = QHBoxLayout()
@@ -429,6 +439,8 @@ class PathSettingsPanel(QWidget):
         paths = self.app_config.get_paths()
         self.path_inputs["data_dir"].setText(str(paths.get("data_dir", "data")))
         self.path_inputs["report_dir"].setText(str(paths.get("report_dir", "dist/reports")))
+        self.path_inputs["cache_dir"].setText(str(paths.get("cache_dir", "cache")))
+        self.path_inputs["map_layer_dir"].setText(str(paths.get("map_layer_dir", "data/map_layers")))
         self.lbl_template.setText(self.app_config.resolve_template_dir() or "由模板管理页维护")
 
     def _choose_path(self, key):
@@ -449,6 +461,8 @@ class PathSettingsPanel(QWidget):
         values = {
             "data_dir": self.path_inputs["data_dir"].text().strip(),
             "report_dir": self.path_inputs["report_dir"].text().strip(),
+            "cache_dir": self.path_inputs["cache_dir"].text().strip(),
+            "map_layer_dir": self.path_inputs["map_layer_dir"].text().strip(),
             "template_dir": self.app_config.get_paths().get("template_dir", ""),
         }
         ok, errors = self.app_config.set_paths(values)
@@ -501,7 +515,7 @@ class MaintenanceSettingsPanel(QWidget):
             card_layout.addWidget(button)
 
         about = QLabel(
-            "伐区调查管理系统 V3.0\n"
+            f"伐区调查管理系统 V{APP_VERSION}\n"
             "本地存储 · 离线运行 · 标准报表导出"
         )
         about.setStyleSheet(f"color: {C['text_muted']};")

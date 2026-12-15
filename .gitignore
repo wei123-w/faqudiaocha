@@ -37,6 +37,10 @@ ENV/
 # Data files (history JSON)
 data/*.json
 !data/.gitkeep
+data/map_layers/
+
+# Local cache
+cache/
 
 # Reports output
 dist/reports/
@@ -49,3 +53,23 @@ temp/
 # Local project tools (not needed in repo)
 .design-project/
 .workbuddy/
+.superpowers/
+
+# 本机运行配置与调查数据（含本机路径/姓名，不进入仓库）
+config/app_settings.json
+config/template_dirs.json
+src/config/template_dirs.json
+data/projects/
+data/tree_calculations/
+
+# 设计参考图（运行时资源见 assets/）
+/卫星测绘下的山林峡谷.png
+/森林测绘与卫星定位图标.png
+/薄荷绿伐区调查管理系统界面.png
+/雾岭森林中的智能测绘彩在线.png
+/汇总表.pdf
+/汇总表2.pdf
+/登记表.pdf
+/统计表.pdf
+/header_data.json
+

@@ -32,7 +32,7 @@ class SubcompCard(QFrame):
     def _setup_ui(self):
         self.setStyleSheet(f"""
             QFrame {{
-                background: {C['surface']};
+                background: {C['card']};
                 border: 1px solid {C['border']};
                 border-radius: {RADIUS['card']}px;
             }}
@@ -72,7 +72,7 @@ class SubcompCard(QFrame):
                 font-weight: 500;
             }}
             QTabBar::tab:selected {{
-                background: {C['surface']};
+                background: {C['card']};
                 color: {C['primary']};
                 border-bottom: 2px solid {C['primary']};
                 font-weight: 600;
@@ -100,6 +100,24 @@ class SubcompCard(QFrame):
         # 快捷操作按钮
         btn_row = QHBoxLayout()
         btn_row.addStretch()
+
+        self.btn_delete_selection = GhostButton("删除选中")
+        self.btn_delete_selection.setToolTip("点击表格左侧行号删除整行；点击字段表头删除该字段列。基础字段受保护。")
+        self.btn_delete_selection.setStyleSheet(f"""
+            QPushButton {{
+                background: transparent;
+                color: #B42318;
+                border: 1.5px solid #D92D20;
+                border-radius: {RADIUS['button']}px;
+                padding: 0 18px;
+                font-size: 12px;
+                font-weight: 500;
+            }}
+            QPushButton:hover {{ background: #FEF3F2; }}
+            QPushButton:pressed {{ background: #FEE4E2; }}
+        """)
+        self.btn_delete_selection.clicked.connect(self.delete_selected_rows_or_columns)
+        btn_row.addWidget(self.btn_delete_selection)
         
         self.btn_prefill = GhostButton("预设径阶")
         self.btn_prefill.clicked.connect(self.prefill_diameter_classes)
@@ -237,7 +255,7 @@ class SubcompCard(QFrame):
         card = QFrame()
         card.setStyleSheet(f"""
             QFrame {{
-                background: {C['surface']};
+                background: {C['card']};
                 border: 1px solid {C['border_light']};
                 border-radius: {RADIUS['panel']}px;
             }}
@@ -294,7 +312,7 @@ class SubcompCard(QFrame):
         self.inputs_basic["村(站)"].setEditable(True)
         self._update_villages(self.inputs_basic["乡(分场)"].currentText())
         
-        self.inputs_basic["优势树种"].addItems(["杉木", "松木", "桉树"])
+        self.inputs_basic["优势树种"].addItems(["杉木", "松木", "桉树", "软阔"])
         self.inputs_basic["林种"].addItems(["一般用材林", "生态公益林", "经济林", "薪炭林", "特用林"])
         self.inputs_basic["林种"].setEditable(True)
         self.inputs_basic["起源"].addItems(["人工", "天然", "飞播"])
@@ -334,7 +352,7 @@ class SubcompCard(QFrame):
         card = QFrame()
         card.setStyleSheet(f"""
             QFrame {{
-                background: {C['surface']};
+                background: {C['card']};
                 border: 1px solid {C['border_light']};
                 border-radius: {RADIUS['panel']}px;
             }}
@@ -363,6 +381,11 @@ class SubcompCard(QFrame):
             "胸径1", "树高1", "胸径2", "树高2", "胸径3", "树高3"
         ])
         self.table.setRowCount(20)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.table.verticalHeader().setVisible(True)
+        self.table.verticalHeader().sectionClicked.connect(self.table.selectRow)
+        self.table.horizontalHeader().sectionClicked.connect(self.table.selectColumn)
         # 不拉伸列宽，允许横向滚动
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
@@ -379,7 +402,7 @@ class SubcompCard(QFrame):
         card = QFrame()
         card.setStyleSheet(f"""
             QFrame {{
-                background: {C['surface']};
+                background: {C['card']};
                 border: 1px solid {C['border_light']};
                 border-radius: {RADIUS['panel']}px;
             }}
@@ -396,7 +419,7 @@ class SubcompCard(QFrame):
         }
         self.inputs_update["更新等级"].addItems(["良", "合格", "不合格"])
         self.inputs_update["更新方式"].addItems(["人工", "天然", "人工促进天然"])
-        self.inputs_update["更新树种"].addItems(["杉木", "松木", "桉树"])
+        self.inputs_update["更新树种"].addItems(["杉木", "松木", "桉树", "软阔"])
         
         for widget in self.inputs_update.values():
             if isinstance(widget, ModernComboBox):
@@ -459,18 +482,79 @@ class SubcompCard(QFrame):
     def prefill_diameter_classes(self):
         """预设径阶（2-40cm）"""
         self.table.setRowCount(0)
+        columns = {self._column_index(name): value for name, value in (
+            ("标准地号", "1"), ("检尺树种", ""), ("检尺类型", ""),
+            ("用材株数", "0"), ("半用材株数", "0"), ("薪材株数", "0"),
+        ) if self._column_index(name) >= 0}
         for d in range(2, 42, 2):
             row = self.table.rowCount()
             self.table.insertRow(row)
-            self.table.setItem(row, 0, QTableWidgetItem("1"))              # 标准地号
-            self.table.setItem(row, 1, QTableWidgetItem(""))               # 检尺树种
-            self.table.setItem(row, 2, QTableWidgetItem(str(d)))           # 径阶
-            self.table.setItem(row, 3, QTableWidgetItem(""))               # 检尺类型
-            for col in range(4, 7):
-                self.table.setItem(row, col, QTableWidgetItem("0"))        # 株数
-            for col in range(7, 13):
-                self.table.setItem(row, col, QTableWidgetItem(""))         # 胸径/树高
+            for col, value in columns.items():
+                self.table.setItem(row, col, QTableWidgetItem(value))
+            diameter_col = self._column_index("径阶(cm)")
+            if diameter_col >= 0:
+                self.table.setItem(row, diameter_col, QTableWidgetItem(str(d)))
+            for col in range(self.table.columnCount()):
+                if self.table.horizontalHeaderItem(col).text() in ("胸径1", "树高1", "胸径2", "树高2", "胸径3", "树高3"):
+                    self.table.setItem(row, col, QTableWidgetItem(""))
         self._on_data_changed()
+
+    def _column_index(self, name):
+        for column in range(self.table.columnCount()):
+            header = self.table.horizontalHeaderItem(column)
+            if header and header.text() == name:
+                return column
+        return -1
+
+    def _set_table_item(self, row, name, value):
+        column = self._column_index(name)
+        if column >= 0:
+            self.table.setItem(row, column, QTableWidgetItem(str(value)))
+
+    def delete_selected_rows_or_columns(self):
+        """删除选中的检尺行，或删除选中的实测字段列。"""
+        selection = self.table.selectionModel()
+        selected_columns = sorted({index.column() for index in selection.selectedColumns()})
+        selected_rows = sorted({index.row() for index in selection.selectedRows()})
+
+        if selected_columns:
+            protected = [self.table.horizontalHeaderItem(col).text() for col in selected_columns if col < 7]
+            if protected:
+                QMessageBox.warning(
+                    self, "无法删除字段",
+                    "标准地号、树种、径阶、检尺类型和株数是计算必需字段，不能删除。\n"
+                    "请只选择胸径或树高实测字段列。"
+                )
+                return
+            names = [self.table.horizontalHeaderItem(col).text() for col in selected_columns]
+            reply = QMessageBox.question(
+                self, "确认删除字段列",
+                f"确定删除选中的 {len(selected_columns)} 个字段列吗？\n列名：{'、'.join(names)}\n此操作不可恢复。",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+            for column in reversed(selected_columns):
+                self.table.removeColumn(column)
+            self._on_data_changed()
+            return
+
+        if selected_rows:
+            reply = QMessageBox.question(
+                self, "确认删除检尺行",
+                f"确定删除选中的 {len(selected_rows)} 行检尺数据吗？此操作不可恢复。",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+            for row in reversed(selected_rows):
+                self.table.removeRow(row)
+            self._on_data_changed()
+            return
+
+        QMessageBox.information(self, "尚未选择数据", "点击表格左侧行号选择整行，或点击字段表头选择整列后再删除。")
     
     def clear_table(self):
         """清空检尺表格"""
@@ -538,9 +622,13 @@ class SubcompCard(QFrame):
                         continue
                     
                     samples = []
-                    for col_offset in [7, 9, 11]:
-                        d_val = (self.table.item(i, col_offset) or QTableWidgetItem("")).text().strip()
-                        h_val = (self.table.item(i, col_offset+1) or QTableWidgetItem("")).text().strip()
+                    for sample_no in range(1, 4):
+                        d_col = self._column_index(f"胸径{sample_no}")
+                        h_col = self._column_index(f"树高{sample_no}")
+                        if d_col < 0 or h_col < 0:
+                            continue
+                        d_val = (self.table.item(i, d_col) or QTableWidgetItem("")).text().strip()
+                        h_val = (self.table.item(i, h_col) or QTableWidgetItem("")).text().strip()
                         if d_val and h_val:
                             try:
                                 samples.append((float(d_val), float(h_val)))
@@ -577,6 +665,11 @@ class SubcompCard(QFrame):
                 "id": self.subcomp_id,
                 "basic_info": basic,
                 "survey_data": survey,
+                "survey_columns": [
+                    self.table.horizontalHeaderItem(column).text()
+                    for column in range(self.table.columnCount())
+                    if self.table.horizontalHeaderItem(column)
+                ],
                 "update_info": update
             }
             print(f"[DEBUG] gather_data: 返回 subcomp_id={self.subcomp_id}, 小班号={basic.get('小班号', '?')}, 径阶数={len(survey)}")
@@ -617,6 +710,10 @@ class SubcompCard(QFrame):
                 self.inp_plot_area.setValue(float(basic['plot_area']))
             
             survey = data.get("survey_data", [])
+            columns = data.get("survey_columns")
+            if columns:
+                self.table.setColumnCount(len(columns))
+                self.table.setHorizontalHeaderLabels(columns)
             self.table.setRowCount(0)
             for r in survey:
                 row = self.table.rowCount()
@@ -655,19 +752,14 @@ class SubcompCard(QFrame):
                     d3 = fmt_sample(r.get("胸径3", r.get("D3", "")))
                     h3 = fmt_sample(r.get("树高3", r.get("H3", "")))
                 
-                self.table.setItem(row, 0, QTableWidgetItem(str(std_id)))       # 标准地号
-                self.table.setItem(row, 1, QTableWidgetItem(survey_species))    # 检尺树种
-                self.table.setItem(row, 2, QTableWidgetItem(str(d_class)))      # 径阶
-                self.table.setItem(row, 3, QTableWidgetItem(survey_type))       # 检尺类型
-                self.table.setItem(row, 4, QTableWidgetItem(str(u_count)))      # 用材株数
-                self.table.setItem(row, 5, QTableWidgetItem(str(h_count)))      # 半用材株数
-                self.table.setItem(row, 6, QTableWidgetItem(str(f_count)))      # 薪材株数
-                self.table.setItem(row, 7, QTableWidgetItem(d1))                # 胸径1
-                self.table.setItem(row, 8, QTableWidgetItem(h1))                # 树高1
-                self.table.setItem(row, 9, QTableWidgetItem(d2))                # 胸径2
-                self.table.setItem(row, 10, QTableWidgetItem(h2))               # 树高2
-                self.table.setItem(row, 11, QTableWidgetItem(d3))               # 胸径3
-                self.table.setItem(row, 12, QTableWidgetItem(h3))               # 树高3
+                for name, value in (
+                    ("标准地号", std_id), ("检尺树种", survey_species),
+                    ("径阶(cm)", d_class), ("检尺类型", survey_type),
+                    ("用材株数", u_count), ("半用材株数", h_count), ("薪材株数", f_count),
+                    ("胸径1", d1), ("树高1", h1), ("胸径2", d2),
+                    ("树高2", h2), ("胸径3", d3), ("树高3", h3),
+                ):
+                    self._set_table_item(row, name, value)
             
             update = data.get("update_info", {})
             for key, widget in self.inputs_update.items():

@@ -3,18 +3,26 @@
 
 import sys
 import os
+import json
+import hashlib
+from datetime import datetime
+from src.core.updater import APP_VERSION
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QStatusBar, QLabel, QListWidgetItem,
     QFileDialog, QMessageBox, QScrollArea, QFrame
 )
-from PyQt6.QtCore import Qt, QSize, QTimer
-from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtCore import Qt, QSize, QRect, QTimer
+from PyQt6.QtGui import QFont, QIcon, QPainter, QColor, QPixmap, QLinearGradient, QPainterPath, QPen
+from PyQt6.QtCore import QSettings
 
 from src.ui.styles import C, RADIUS, nav_stylesheet, page_stylesheet
 from src.ui.components.modern_widgets import (
     ModernButton, GhostButton, SecondaryButton, StatCard
 )
+from src.ui.components.line_icons import line_icon
+from src.ui.components.ai_assistant_widget import AIAssistantWidget
+from src.ui.components.product_tour import ProductTourOverlay
 
 # 导入各页面
 from src.ui.pages.home_page import HomeWidget
@@ -27,6 +35,9 @@ from src.ui.pages.settings_page import SettingsWidget
 from src.ui.pages.eucalyptus_page import EucalyptusCalcWidget
 from src.ui.pages.operation_steps import OperationStepsWidget
 from src.ui.pages.chart_page import ChartAnalysisWidget
+from src.ui.pages.map_view_page import MapViewPage
+from src.ui.pages.project_page import ProjectPage
+from src.ui.pages.forestry_calc_page import ForestryCalculationPage
 
 from src.core.calculator import Calculator
 from src.core.data_manager import DataManager
@@ -34,10 +45,77 @@ from src.core.app_config import AppConfig
 from src.core.exporter import Exporter
 
 
+class ApplicationShell(QWidget):
+    """全局森林背景承载层，页面控件绘制在柔和背景之上。"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        resource_root = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) )
+        self.background = QPixmap(os.path.join(resource_root, "assets", "app-background.png"))
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        rect = self.rect()
+        if not self.background.isNull():
+            scaled = self.background.scaled(rect.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
+            x = max(0, (scaled.width() - rect.width()) // 2)
+            y = max(0, (scaled.height() - rect.height()) // 2)
+            source_rect = QRect(x, y, rect.width(), rect.height())
+            painter.drawPixmap(rect, scaled, source_rect)
+            painter.fillRect(rect, QColor(240, 252, 246, 205))
+        else:
+            painter.fillRect(rect, QColor("#EAF8F3"))
+
+
+class SidebarBackdrop(QWidget):
+    """左侧导航背景：薄荷渐变 + 底部水墨山峦，对齐原型侧边栏。"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        w, h = self.width(), self.height()
+        grad = QLinearGradient(0, 0, 0, h)
+        grad.setColorAt(0.0, QColor(242, 253, 247))
+        grad.setColorAt(0.55, QColor(229, 249, 239))
+        grad.setColorAt(1.0, QColor(210, 240, 226))
+        painter.fillRect(0, 0, w, h, grad)
+
+        # 底部水墨山峦层次
+        layers = [
+            (QColor(178, 224, 202, 110), 0.76),
+            (QColor(148, 208, 181, 105), 0.85),
+            (QColor(118, 192, 160, 95), 0.93),
+        ]
+        painter.setPen(Qt.PenStyle.NoPen)
+        for color, ratio in layers:
+            base = h * ratio
+            path = QPainterPath()
+            path.moveTo(0, h)
+            path.lineTo(0, base)
+            path.cubicTo(w * 0.26, base - 30, w * 0.44, base + 16, w * 0.68, base - 10)
+            path.cubicTo(w * 0.84, base - 28, w * 0.94, base + 8, w, base - 6)
+            path.lineTo(w, h)
+            path.closeSubpath()
+            painter.setBrush(color)
+            painter.drawPath(path)
+
+        # 右侧细分隔线
+        painter.setPen(QPen(QColor(120, 190, 160, 90), 1))
+        painter.drawLine(w - 1, 0, w - 1, h)
+        painter.end()
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("伐区调查管理系统 V3.0")
+        self.setWindowTitle(f"伐区调查管理系统 V{APP_VERSION}")
         # 设置应用图标
         icon_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "assets", "app-icon.ico")
         if os.path.exists(icon_path):
@@ -60,54 +138,175 @@ class MainWindow(QMainWindow):
         self.current_results = None
         self.current_summary = None
         self.pending_edit_filename = None  # 历史记录编辑时保存原文件名
+        self.current_history_path = ""
 
         self._setup_ui()
         self._connect_signals()
+        self._tour_auto_checked = False
+        self._tour_overlay = None
+        self._product_tour_active = False
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._tour_auto_checked:
+            self._tour_auto_checked = True
+            QTimer.singleShot(700, self._show_first_run_tour)
+
+    @staticmethod
+    def _tour_settings():
+        return QSettings("Xiaoyu", "FellingSurvey")
+
+    def _show_first_run_tour(self):
+        if self._tour_settings().value("product_tour/completed", False, type=bool):
+            return
+        self.start_product_tour()
+
+    def start_product_tour(self):
+        if self._tour_overlay and self._tour_overlay.isVisible():
+            self._tour_overlay.raise_()
+            return
+        self._product_tour_active = True
+        self._tour_overlay = ProductTourOverlay(
+            self.centralWidget(), self.nav_bar, self.stack,
+            on_close=self._save_tour_state
+        )
+        self._tour_overlay.start()
+
+    def _save_tour_state(self, completed):
+        self._product_tour_active = False
+        self._tour_overlay = None
+        if completed:
+            settings = self._tour_settings()
+            settings.setValue("product_tour/completed", True)
+
+    def _show_module_first_visit_tour(self, index):
+        if (
+            self._product_tour_active
+            or self.nav_bar.currentRow() != index
+            or index <= 0
+            or index >= self.stack.count()
+        ):
+            return
+        settings = self._tour_settings()
+        key = f"product_tour/module_{index}_seen"
+        if settings.value(key, False, type=bool):
+            return
+        item = self.nav_bar.item(index)
+        module_name = item.text() if item else "当前模块"
+        descriptions = {
+            1: "在地图画布中浏览底图和矢量图层，右侧面板提供图层管理、筛选与小班信息。",
+            2: "模板库用于选择、导入和维护调查模板，便于后续按模板录入数据。",
+            3: "数据录入页按小班组织基础信息、检尺数据和更新信息，录入内容由你决定何时保存。",
+            4: "计算结果页展示已完成计算的汇总与明细，可从这里复核结果。",
+            5: "图表分析把计算结果转成可视化图形，帮助查看径阶和材积分布。",
+            6: "历史记录用于查找、载入或管理已保存的调查记录。",
+            7: "调查项目按年度、任务或林场组织工作，并查看项目进度。",
+            8: "报表导出用于选择报表类型、预览并生成调查成果文件。",
+            9: "桉树专项提供对应调查数据的专项计算与结果查看。",
+            10: "操作指引按步骤说明从模板准备到报表导出的常用流程。",
+            11: "林地树木计算包含样地测树、车辆方数与吨数，以及独立的计算记录。",
+            12: "系统设置用于管理系统路径、计算参数、缓存与其他偏好。",
+        }
+        steps = [(index, module_name, descriptions.get(index, f"这里是{module_name}，可在本页面查看并使用相关功能。"), "page_header")]
+
+        def mark_module_seen(_completed):
+            settings.setValue(key, True)
+            self._product_tour_active = False
+            self._tour_overlay = None
+
+        self._product_tour_active = True
+        self._tour_overlay = ProductTourOverlay(
+            self.centralWidget(), self.nav_bar, self.stack,
+            steps=steps, on_close=mark_module_seen
+        )
+        self._tour_overlay.start()
 
     def _setup_ui(self):
-        central = QWidget()
+        central = ApplicationShell()
+        central.setObjectName("applicationShell")
+        central.setStyleSheet("QWidget#applicationShell { background: transparent; }")
         self.setCentralWidget(central)
         main_layout = QHBoxLayout(central)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
         # ── 左侧导航栏 ──
+        sidebar = SidebarBackdrop()
+        sidebar.setFixedWidth(220)
+        sidebar.setStyleSheet("background: transparent;")
+        sidebar_layout = QVBoxLayout(sidebar)
+        sidebar_layout.setContentsMargins(12, 16, 12, 10)
+        sidebar_layout.setSpacing(6)
+
+        brand = QWidget()
+        brand.setFixedHeight(108)
+        brand.setStyleSheet("background:transparent;")
+        brand_layout = QVBoxLayout(brand)
+        brand_layout.setContentsMargins(8, 2, 8, 6)
+        brand_layout.setSpacing(4)
+        brand_icon = QLabel()
+        brand_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_icon.setFixedSize(54, 54)
+        brand_icon.setPixmap(line_icon("tree", "#2E9E68", 30).pixmap(QSize(32, 32)))
+        brand_icon.setStyleSheet("""
+            QLabel { background: rgba(255,255,255,190);
+                     border: 1px solid rgba(120,200,165,0.55); border-radius: 27px; }
+        """)
+        brand_row = QHBoxLayout()
+        brand_row.addStretch()
+        brand_row.addWidget(brand_icon)
+        brand_row.addStretch()
+        brand_title = QLabel("伐区调查管理系统")
+        brand_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_title.setStyleSheet("color:#0F5138;font-size:15px;font-weight:700;background:transparent;")
+        brand_subtitle = QLabel("林业 · 智慧 · 高效")
+        brand_subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_subtitle.setStyleSheet("color:#7A9890;font-size:10px;background:transparent;")
+        brand_layout.addLayout(brand_row)
+        brand_layout.addWidget(brand_title)
+        brand_layout.addWidget(brand_subtitle)
+        sidebar_layout.addWidget(brand)
+
         self.nav_bar = QListWidget()
-        self.nav_bar.setFixedWidth(210)
+        self.nav_bar.setFrameShape(QFrame.Shape.NoFrame)
+        self.nav_bar.setFixedWidth(196)
         self.nav_bar.setObjectName("navBar")
+        self.nav_bar.setIconSize(QSize(18, 18))
+        self.nav_bar.setSpacing(0)
+        self.nav_bar.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav_bar.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav_bar.setStyleSheet(nav_stylesheet())
 
-        nav_items = [
-            ("🏠  首页", 0),
-            ("📁  模版库", 1),
-            ("📝  数据录入", 2),
-            ("📊  计算结果", 3),
-            ("📈  图表分析", 4),
-            ("💾  历史记录", 5),
-            ("📤  报表导出", 6),
-            ("🌲  桉树专项", 7),
-            ("📖  操作指引", 8),
-            ("⚙️  系统设置", 9),
+        self._nav_items = [
+            ("首页", "home"), ("伐区空间分布图", "map"), ("模板库", "template"), ("数据录入", "entry"),
+            ("计算结果", "result"), ("图表分析", "chart"), ("历史记录", "history"),
+            ("调查项目", "project"), ("报表导出", "export"), ("桉树专项", "tree"), ("操作指引", "guide"),
+            ("林地树木计算", "measure"), ("系统设置", "settings"),
         ]
-        for text, idx in nav_items:
+        for text, icon_name in self._nav_items:
             item = QListWidgetItem(text)
-            item.setSizeHint(QSize(200, 48))
+            item.setIcon(line_icon(icon_name, "#397D62", 18))
+            item.setSizeHint(QSize(178, 42))
             item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             self.nav_bar.addItem(item)
 
-        main_layout.addWidget(self.nav_bar)
+        sidebar_layout.addWidget(self.nav_bar, 1)
+        sidebar_layout.addWidget(self._build_sidebar_motto())
+        main_layout.addWidget(sidebar)
 
         # ── 右侧内容区 ──
         self.stack = QStackedWidget()
-        self.stack.setStyleSheet(page_stylesheet())
+        self.stack.setStyleSheet(page_stylesheet() + " QStackedWidget { background: transparent; }")
 
         # 各页面
         self.home_widget = HomeWidget(self.data_manager, reports_dir=self.exporter.output_dir)
-        self.template_widget = TemplateMgmtWidget(self.data_manager)
+        self.template_widget = TemplateMgmtWidget(self.data_manager, self.app_config)
         self.entry_widget = DataEntryWidget(self.data_manager)
         self.calc_widget = CalculationPreviewWidget()
         self.chart_widget = self._build_chart_widget()
         self.history_widget = HistoryMgmtWidget(self.data_manager)
+        self.project_widget = ProjectPage(self.data_manager)
+        self.forestry_calc_widget = ForestryCalculationPage(self.data_manager, self.calculator)
         self.export_widget = ExportWidget(self.exporter, app_config=self.app_config)
         self.settings_widget = SettingsWidget(
             self.app_config, self.calculator, self.data_manager
@@ -117,17 +316,24 @@ class MainWindow(QMainWindow):
         )
         self.steps_widget = OperationStepsWidget()
         self.steps_widget.step_changed.connect(self._on_step_goto)
+        self.map_widget = MapViewPage(
+            quality_data_provider=self.entry_widget.gather_data_from_ui,
+            app_config=self.app_config,
+        )
 
         pages = [
             self.home_widget,
+            self.map_widget,
             self.template_widget,
             self.entry_widget,
             self.calc_widget,
             self.chart_widget,
             self.history_widget,
+            self.project_widget,
             self.export_widget,
             self.eucalyptus_widget,
             self.steps_widget,
+            self.forestry_calc_widget,
             self.settings_widget,
         ]
         for page in pages:
@@ -140,17 +346,68 @@ class MainWindow(QMainWindow):
         self.statusBar().setFixedHeight(28)
         self.statusBar().setStyleSheet(f"""
             QStatusBar {{
-                background: {C['surface']};
-                border-top: 1px solid {C['border_light']};
-                color: {C['text_muted']};
-                font-size: 11px;
+                background: rgba(235,250,244,225);
+                border-top: 1px solid rgba(68,160,119,0.18);
+                color: #55766B;
+                font-size: 12px;
+                padding-left: 10px;
             }}
         """)
-        self.statusBar().showMessage("欢迎使用伐区调查管理系统 V3.0")
+        self.statusBar().showMessage(f"欢迎使用伐区调查管理系统 V{APP_VERSION}")
+
+        self.ai_assistant = AIAssistantWidget(
+            central,
+            self.app_config,
+            self.nav_bar,
+            data_provider=self.entry_widget.gather_data_from_ui,
+            summary_provider=lambda: self.forestry_calc_widget.ai_summary() if self.nav_bar.currentRow() == 11 else self.current_summary,
+            navigate=self.nav_bar.setCurrentRow,
+            formula_provider=lambda: self.calculator.formulas,
+            all_summaries_provider=lambda: self.all_subcomps_summary,
+        )
+
+    @staticmethod
+    def _build_sidebar_motto():
+        """侧边栏底部标语 — 对齐原型的手写体风格"""
+        box = QWidget()
+        box.setStyleSheet("background: transparent;")
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(6, 8, 6, 6)
+        lay.setSpacing(3)
+
+        line = QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet("background: rgba(120,190,160,110); border: none;")
+        lay.addWidget(line)
+
+        motto = QLabel("守护绿水青山\n共建美好家园")
+        motto.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        font = QFont("KaiTi", 13, QFont.Weight.Bold)
+        if not QFont("KaiTi").exactMatch():
+            font = QFont("Microsoft YaHei", 12, QFont.Weight.Bold)
+        motto.setFont(font)
+        motto.setStyleSheet("color:#1F6B4C;background:transparent;padding-top:6px;")
+        lay.addWidget(motto)
+        return box
+
+    def _refresh_nav_icons(self, selected_index):
+        """选中项图标反白，未选中保持深绿，配合绿色渐变色块"""
+        for i, (_, icon_name) in enumerate(self._nav_items):
+            item = self.nav_bar.item(i)
+            if not item:
+                continue
+            color = "#FFFFFF" if i == selected_index else "#397D62"
+            item.setIcon(line_icon(icon_name, color, 18))
 
     def _build_chart_widget(self):
         """图表分析页 — 高级暗色森林主题，滚动图表"""
         return ChartAnalysisWidget()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        assistant = getattr(self, "ai_assistant", None)
+        if assistant:
+            assistant.reposition()
 
     def _connect_signals(self):
         # 导航切换
@@ -158,18 +415,23 @@ class MainWindow(QMainWindow):
         self.nav_bar.currentRowChanged.connect(self._on_nav_changed)
         self.nav_bar.setCurrentRow(0)
 
-        # 计算按钮
-        self.entry_widget.btn_calc.clicked.connect(self.perform_calculation)
+        # 计算按钮：已经在 data_entry_page.py 中连接到 perform_calculation，
+        # 由 data_entry_page.perform_calculation 通知主窗口，避免重复弹窗
         self.entry_widget.btn_save.clicked.connect(self.save_current_data)
 
         # 首页
-        self.home_widget.btn_new.clicked.connect(lambda: self.nav_bar.setCurrentRow(1))
-        self.home_widget.btn_history.clicked.connect(lambda: self.nav_bar.setCurrentRow(5))
-        self.home_widget.btn_euca.clicked.connect(lambda: self.nav_bar.setCurrentRow(7))
+        self.home_widget.btn_new.clicked.connect(lambda: self.nav_bar.setCurrentRow(2))
+        self.home_widget.btn_history.clicked.connect(lambda: self.nav_bar.setCurrentRow(6))
+        self.home_widget.btn_euca.clicked.connect(lambda: self.nav_bar.setCurrentRow(9))
+        self.home_widget.btn_tour.clicked.connect(self.start_product_tour)
+        self.home_widget.btn_recent_all.clicked.connect(lambda: self.nav_bar.setCurrentRow(6))
+        feature_targets = (2, 3, 4, 8)
+        for card, target in zip(self.home_widget.feature_cards, feature_targets):
+            card.clicked.connect(lambda index=target: self.nav_bar.setCurrentRow(index))
         self.home_widget.recent_list.itemDoubleClicked.connect(self.load_from_recent)
 
         # 计算预览页按钮
-        self.calc_widget.btn_recalc.clicked.connect(lambda: self.nav_bar.setCurrentRow(2))
+        self.calc_widget.btn_recalc.clicked.connect(lambda: self.nav_bar.setCurrentRow(3))
         self.calc_widget.btn_export.clicked.connect(self.handle_export)
 
         # 导出页
@@ -189,26 +451,34 @@ class MainWindow(QMainWindow):
 
         self.app_config.add_listener(self._on_settings_changed)
         self.settings_widget.open_template_page.connect(
-            lambda: self.nav_bar.setCurrentRow(1)
+            lambda: self.nav_bar.setCurrentRow(2)
         )
 
     def _on_step_goto(self, action):
         """根据操作步骤跳转到对应页面"""
         nav_map = {
-            "template": 1,
-            "entry": 2,
-            "calc": 3,
-            "chart": 4,
-            "export": 6,
+            "template": 2,
+            "entry": 3,
+            "calc": 4,
+            "chart": 5,
+            "export": 8,
+            "map": 1,
         }
         if action in nav_map:
             self.nav_bar.setCurrentRow(nav_map[action])
 
     def _on_nav_changed(self, index):
         self.nav_bar.setStyleSheet(nav_stylesheet(index))
+        self._refresh_nav_icons(index)
         if index == 0:
             self.home_widget.refresh_recent()
             self.home_widget.refresh_stats()
+        elif index == 1:
+            self.map_widget.refresh_quality_status()
+        elif index == 7:
+            self.project_widget.refresh()
+        if index > 0 and not self._product_tour_active:
+            QTimer.singleShot(120, lambda target=index: self._show_module_first_visit_tour(target))
 
     def _on_settings_changed(self, config):
         self.data_manager.set_data_dir(config.resolve_data_dir())
@@ -219,6 +489,7 @@ class MainWindow(QMainWindow):
         self.export_widget.lbl_path.setText(self.exporter.output_dir)
         self.home_widget.refresh_stats()
         self.history_widget.refresh_history()
+        self.project_widget.refresh()
 
     # ── 业务方法 ──
 
@@ -240,10 +511,11 @@ class MainWindow(QMainWindow):
                     print(f"删除旧历史记录失败: {e}")
             self.pending_edit_filename = None
 
-        self.data_manager.save_multi_subcomps(
+        self.current_history_path = self.data_manager.save_multi_subcomps(
             all_data,
             results=self.all_subcomps_results,
-            summaries=self.all_subcomps_summary
+            summaries=self.all_subcomps_summary,
+            calculation=self._calculation_metadata(),
         )
         QMessageBox.information(self, "保存成功", f"已保存 {len(all_data)} 个小班的数据！")
         self.home_widget.refresh_recent()
@@ -299,6 +571,8 @@ class MainWindow(QMainWindow):
     def apply_history_item(self, item):
         if not item:
             return
+        filename = item.get("filename", "")
+        self.current_history_path = os.path.join(self.data_manager.data_dir, filename) if filename else ""
 
         # 支持多小班数据
         if 'all_subcomps_data' in item:
@@ -352,7 +626,7 @@ class MainWindow(QMainWindow):
         self.update_calc_preview(self.current_results, self.current_summary)
         self.update_chart(self.current_results, self.current_summary)
 
-        self.nav_bar.setCurrentRow(2)
+        self.nav_bar.setCurrentRow(3)
         QMessageBox.information(self, "加载成功", f"调查数据已加载，共 {len(all_data)} 个小班。")
 
     def on_calculation_requested(self, all_data):
@@ -408,7 +682,12 @@ class MainWindow(QMainWindow):
         self.all_subcomps_summary = all_summaries
 
         # 保存为一条多小班历史记录（不再拆成单条）
-        self.data_manager.save_multi_subcomps(self.all_subcomps_data, all_results, all_summaries)
+        self.current_history_path = self.data_manager.save_multi_subcomps(
+            self.all_subcomps_data,
+            all_results,
+            all_summaries,
+            calculation=self._calculation_metadata(),
+        )
         self.home_widget.refresh_recent()
         self.home_widget.refresh_stats()
         self.history_widget.refresh_history()
@@ -422,7 +701,7 @@ class MainWindow(QMainWindow):
         self.update_chart(self.current_results, self.current_summary)
 
         # 更新导航栏状态
-        self.nav_bar.setCurrentRow(3)
+        self.nav_bar.setCurrentRow(4)
         self.statusBar().showMessage(f"计算成功！共 {len(all_results)} 个小班")
         
         QMessageBox.information(
@@ -432,6 +711,16 @@ class MainWindow(QMainWindow):
             f"总计蓄积: {sum(s['total_accumulation'] for s in all_summaries.values()):.2f} m³\n"
             f"总出材量: {sum(s['total_output'] for s in all_summaries.values()):.2f} m³"
         )
+
+    def _calculation_metadata(self):
+        """生成可追溯的本次计算参数快照。"""
+        snapshot = self.calculator.formulas
+        serialized = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return {
+            "calculated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "formula_version": hashlib.sha256(serialized.encode("utf-8")).hexdigest(),
+            "formula_snapshot": snapshot,
+        }
 
     def gather_data_from_ui(self):
         """收集UI数据（兼容旧接口）"""
@@ -493,6 +782,22 @@ class MainWindow(QMainWindow):
         
         print(f"[DEBUG] handle_export: subcomp_list 有 {len(subcomp_list)} 项")
 
+        # 导出前让用户选择保存位置（预览直接打开生成的文件，不需要选择）
+        original_dir = self.exporter.output_dir
+        dest_dir = original_dir
+        if not is_preview:
+            chosen_dir = QFileDialog.getExistingDirectory(
+                self, "选择报表保存位置", original_dir or os.getcwd()
+            )
+            if not chosen_dir:
+                return
+            dest_dir = chosen_dir
+            try:
+                self.exporter.set_output_dir(dest_dir)
+            except OSError as e:
+                QMessageBox.warning(self, "无法保存", f"所选保存位置不可用：\n{dest_dir}\n\n{e}")
+                return
+
         try:
             exported_files = []
             selected = [self.export_widget.list_reports.item(i)
@@ -516,22 +821,32 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, "未选择", "请至少选择一个报表！")
                 return
 
+            if not is_preview and self.current_history_path:
+                self.data_manager.update_history_exports(self.current_history_path, exported_files)
+
             if is_preview:
                 for f in exported_files:
                     os.startfile(f)
             else:
                 QMessageBox.information(
                     self, "导出成功",
-                    f"已成功导出 {len(exported_files)} 个报表至:\n{self.exporter.output_dir}"
+                    f"已成功导出 {len(exported_files)} 个报表至:\n{dest_dir}"
                 )
                 # 只在目录存在时打开
-                if os.path.exists(self.exporter.output_dir):
-                    os.startfile(self.exporter.output_dir)
+                if os.path.exists(dest_dir):
+                    os.startfile(dest_dir)
 
         except Exception as e:
             QMessageBox.critical(self, "导出失败", f"导出过程中出错: {str(e)}")
             import traceback
             traceback.print_exc()
+        finally:
+            # 还原为系统设置的默认输出目录，避免临时选择改动配置
+            if dest_dir != original_dir:
+                try:
+                    self.exporter.set_output_dir(original_dir)
+                except OSError:
+                    pass
 
 
 if __name__ == "__main__":

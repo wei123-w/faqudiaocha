@@ -2,7 +2,7 @@
 """数据录入页 - 支持多小班录入"""
 
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea,
+    QWidget, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea,
     QFormLayout, QGroupBox, QPushButton, QHeaderView, QTableWidgetItem,
     QMessageBox
 )
@@ -35,7 +35,7 @@ class DataEntryWidget(QWidget):
         title_bar.setFixedHeight(50)
         title_bar.setStyleSheet(f"""
             QFrame {{
-                background: {C['surface']};
+                background: {C['card']};
                 border-bottom: 1px solid {C['border']};
             }}
         """)
@@ -64,6 +64,16 @@ class DataEntryWidget(QWidget):
         self.btn_import_excel.setFixedHeight(34)
         self.btn_import_excel.clicked.connect(self.import_excel)
         title_layout.addWidget(self.btn_import_excel)
+
+        self.btn_batch_import = GhostButton("批量导入")
+        self.btn_batch_import.setFixedHeight(34)
+        self.btn_batch_import.clicked.connect(self.batch_import)
+        title_layout.addWidget(self.btn_batch_import)
+
+        self.btn_data_quality = GhostButton("数据质检")
+        self.btn_data_quality.setFixedHeight(34)
+        self.btn_data_quality.clicked.connect(self.check_data_quality)
+        title_layout.addWidget(self.btn_data_quality)
         
         layout.addWidget(title_bar)
         
@@ -95,7 +105,7 @@ class DataEntryWidget(QWidget):
         footer.setFixedHeight(60)
         footer.setStyleSheet(f"""
             QFrame {{
-                background: {C['surface']};
+                background: {C['card']};
                 border-top: 1px solid {C['border_light']};
             }}
         """)
@@ -173,6 +183,50 @@ class DataEntryWidget(QWidget):
             QMessageBox.critical(self, "错误", f"导入失败: {e}")
             import traceback
             traceback.print_exc()
+
+    def batch_import(self):
+        """使用独立向导导入多个表格，并将通过预览的数据追加到当前录入区。"""
+        from src.ui.dialogs.batch_import_dialog import BatchImportDialog
+        dialog = BatchImportDialog(self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        imported = dialog.imported_items()
+        if not imported:
+            return
+        existing = self.gather_data_from_ui()
+
+        def key(item):
+            basic = item.get("basic_info", {})
+            return tuple(str(basic.get(name, "")).strip() for name in ("县(林场)", "乡(分场)", "林班", "小班号"))
+
+        seen = {key(item) for item in existing}
+        unique, duplicate_count = [], 0
+        for item in imported:
+            item_key = key(item)
+            if item_key in seen:
+                duplicate_count += 1
+                continue
+            seen.add(item_key)
+            unique.append(item)
+        if duplicate_count:
+            reply = QMessageBox.question(
+                self, "发现重复小班",
+                f"导入数据中有 {duplicate_count} 个小班与当前录入内容重复。\n选择“是”跳过重复项并继续；选择“否”取消整批导入。",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+        if not unique:
+            QMessageBox.information(self, "无需导入", "没有可追加的新小班，当前录入内容未改变。")
+            return
+        self.subcomp_manager.append_all_data(unique)
+        QMessageBox.information(self, "导入完成", f"已追加 {len(unique)} 个小班。" + (f"跳过重复项 {duplicate_count} 个。" if duplicate_count else ""))
+
+    def check_data_quality(self):
+        """打开只读质检报告，不改写当前录入数据。"""
+        from src.ui.dialogs.data_quality_dialog import DataQualityDialog
+        DataQualityDialog(self.gather_data_from_ui(), self).exec()
     
     def gather_data_from_ui(self):
         """收集所有小班数据"""

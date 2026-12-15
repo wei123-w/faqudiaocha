@@ -128,36 +128,35 @@ class StatCard(QFrame):
     def __init__(self, title="", value="", unit="", color=None, parent=None):
         super().__init__(parent)
         self._color = color or C["primary"]
-        self.setFixedHeight(110)
-        # 使用更饱和的渐变背景，确保白色文字清晰可读
+        self.setObjectName("statCard")
+        self.setFixedHeight(96)
         self.setStyleSheet(f"""
-            QFrame {{
-                background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
-                    stop:0 {_lighten(self._color, 0.15)},
-                    stop:1 {self._color});
-                border: 1px solid {_darken(self._color, 15)};
-                border-radius: {RADIUS['card']}px;
+            QFrame#statCard {{
+                background: {C['card']};
+                border: 1px solid {C['card_border']};
+                border-left: 3px solid {self._color};
+                border-radius: {RADIUS['panel']}px;
             }}
         """)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 14, 18, 10)
-        layout.setSpacing(4)
+        layout.setContentsMargins(14, 10, 12, 8)
+        layout.setSpacing(2)
 
         lbl_title = QLabel(title)
-        lbl_title.setFont(QFont("Microsoft YaHei", 11, QFont.Weight.Bold))
-        lbl_title.setStyleSheet("color: rgba(255,255,255,0.92);")
+        lbl_title.setFont(QFont("Microsoft YaHei", 10, QFont.Weight.Medium))
+        lbl_title.setStyleSheet(f"color: {C['text_secondary']};")
         layout.addWidget(lbl_title)
         self.lbl_title = lbl_title
 
         lbl_value = QLabel(value)
-        lbl_value.setFont(QFont("Microsoft YaHei", 26, QFont.Weight.Bold))
-        lbl_value.setStyleSheet("color: white;")
+        lbl_value.setFont(QFont("Microsoft YaHei", 23, QFont.Weight.Bold))
+        lbl_value.setStyleSheet(f"color: {C['text_primary']};")
         layout.addWidget(lbl_value)
         self.lbl_value = lbl_value
 
         lbl_unit = QLabel(unit)
-        lbl_unit.setFont(QFont("Microsoft YaHei", 10, QFont.Weight.Light))
-        lbl_unit.setStyleSheet("color: rgba(255,255,255,0.85);")
+        lbl_unit.setFont(QFont("Microsoft YaHei", 9, QFont.Weight.Normal))
+        lbl_unit.setStyleSheet(f"color: {C['text_muted']};")
         layout.addWidget(lbl_unit)
         self.lbl_unit = lbl_unit
 
@@ -331,9 +330,10 @@ class PageHeader(QFrame):
     """页面标题栏"""
     def __init__(self, title, subtitle="", parent=None):
         super().__init__(parent)
+        self.setObjectName("pageHeader")
         self.setFixedHeight(56)
         self.setStyleSheet(f"""
-            QFrame {{
+            QFrame#pageHeader {{
                 background: {C['surface']};
                 border: none;
                 border-bottom: 1px solid {C['border_light']};
@@ -381,7 +381,7 @@ class NoWrapHeaderView(QHeaderView):
         self.style().drawControl(QStyle.ControlElement.CE_Header, opt, painter, self)
         # 用单行方式手动绘制文字，居中
         if text:
-            painter.setPen(self.palette().color(QPalette.ColorRole.ButtonText))
+            painter.setPen(QColor("white"))
             painter.drawText(
                 rect.adjusted(6, 0, -6, 0),
                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignHCenter | Qt.TextFlag.TextSingleLine,
@@ -456,6 +456,22 @@ class DataTable(QTableWidget):
         self.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.setEditTriggers(QTableWidget.EditTrigger.DoubleClicked | QTableWidget.EditTrigger.EditKeyPressed)
 
+    def setHorizontalHeaderLabels(self, labels):
+        """重写：确保 setHorizontalHeaderLabels 后仍然使用 NoWrapHeaderView"""
+        super().setHorizontalHeaderLabels(labels)
+        self._ensure_no_wrap_header()
+
+    def setColumnCount(self, columns):
+        """重写：确保 setColumnCount 后仍然使用 NoWrapHeaderView"""
+        super().setColumnCount(columns)
+        self._ensure_no_wrap_header()
+
+    def _ensure_no_wrap_header(self):
+        """确保当前表头是 NoWrapHeaderView 实例"""
+        if not isinstance(self.horizontalHeader(), NoWrapHeaderView):
+            self.setHorizontalHeader(NoWrapHeaderView(Qt.Orientation.Horizontal, self))
+            self.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
+
 
 class StepIndicator(QFrame):
     """步骤指示器"""
@@ -478,10 +494,11 @@ class StepIndicator(QFrame):
         for i, step in enumerate(self._steps):
             # 步骤圆圈
             circle = QFrame()
+            circle.setObjectName("stepIndicatorCircle")
             circle.setFixedWidth(28)
             circle.setFixedHeight(28)
             circle.setStyleSheet(f"""
-                QFrame {{
+                QFrame#stepIndicatorCircle {{
                     background: {'#4CAF50' if i <= self._current else '#B0BEC5'};
                     border-radius: 14px;
                     color: white;
@@ -498,10 +515,11 @@ class StepIndicator(QFrame):
             # 连接线
             if i < len(self._steps) - 1:
                 line = QFrame()
+                line.setObjectName("stepIndicatorLine")
                 line.setFixedHeight(2)
                 line.setFixedWidth(60)
                 line.setStyleSheet(f"""
-                    QFrame {{
+                    QFrame#stepIndicatorLine {{
                         background: {'#4CAF50' if i < self._current else '#B0BEC5'};
                         border-radius: 1px;
                     }}

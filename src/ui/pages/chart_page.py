@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""图表分析页面 — 高级暗色森林主题，平滑配色，可滚动布局"""
+"""图表分析页面 — 清晰克制的数据工作台"""
 
 # 全局配置 matplotlib 使用中文字体（必须在任何 matplotlib 导入之前）
 import matplotlib
@@ -7,8 +7,7 @@ matplotlib.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'SimHei', 'Source H
 matplotlib.rcParams['axes.unicode_minus'] = False
 
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
-    QScrollArea, QSizePolicy
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
@@ -21,40 +20,38 @@ from src.ui.styles import C, RADIUS
 
 
 # ─── 颜色常量（图表专用）───
-_CHART_BG = "#0A0F0A"
-_CHART_SURFACE = "#0D1A0D"
-_CHART_BORDER = "rgba(129,199,132,0.2)"
-_CHART_TEXT = "#E8F5E9"
-_CHART_MUTED = "rgba(255,255,255,0.5)"
+_CHART_SURFACE = "#FFFFFF"
+_CHART_BORDER = "#DFE7E2"
+_CHART_TEXT = "#24352C"
+_CHART_MUTED = "#68786F"
 
 # 柔和配色（去掉了白色边框）
 COLORS = {
-    "green":   "#4CAF50",
-    "green_d": "#2E7D32",
-    "gold":    "#C8A951",
-    "blue":    "#42A5F5",
-    "teal":    "#26C6DA",
-    "red":     "#EF5350",
-    "purple":  "#AB47BC",
-    "orange":  "#FFA726",
+    "green":   "#4F8A68",
+    "green_d": "#326B4C",
+    "gold":    "#C29A48",
+    "blue":    "#5B8EAD",
+    "teal":    "#5A9A94",
+    "red":     "#C87968",
+    "purple":  "#8C78A8",
+    "orange":  "#C98955",
 }
 
 
 class ChartKpiCard(QFrame):
-    """顶部 KPI 指标卡片 — 带渐变背景"""
+    """顶部 KPI 指标卡片"""
 
     def __init__(self, title, initial_value, unit, accent_color, parent=None):
         super().__init__(parent)
-        self._accent = accent_color
+        self.setObjectName("chartKpiCard")
         self.setMinimumHeight(96)
         self.setFixedHeight(96)
         self.setStyleSheet(f"""
-            QFrame {{
-                background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
-                    stop:0 {_lighten_hex(accent_color, 0.25)},
-                    stop:1 {accent_color});
-                border: 1px solid {_darken_hex(accent_color, 30)};
-                border-radius: {RADIUS['card']}px;
+            QFrame#chartKpiCard {{
+                background: {C['card']};
+                border: 1px solid {C['border']};
+                border-left: 3px solid {accent_color};
+                border-radius: {RADIUS['panel']}px;
             }}
         """)
         layout = QVBoxLayout(self)
@@ -62,18 +59,18 @@ class ChartKpiCard(QFrame):
         layout.setSpacing(2)
 
         lbl_title = QLabel(title)
-        lbl_title.setFont(QFont("Microsoft YaHei", 10, QFont.Weight.Light))
-        lbl_title.setStyleSheet(f"color: rgba(255,255,255,0.85);")
+        lbl_title.setFont(QFont("Microsoft YaHei", 10, QFont.Weight.Medium))
+        lbl_title.setStyleSheet(f"color: {C['text_secondary']};")
         layout.addWidget(lbl_title)
 
         lbl_value = QLabel(initial_value)
         lbl_value.setFont(QFont("Microsoft YaHei", 22, QFont.Weight.Bold))
-        lbl_value.setStyleSheet(f"color: white;")
+        lbl_value.setStyleSheet(f"color: {C['text_primary']};")
         layout.addWidget(lbl_value)
 
         lbl_unit = QLabel(unit)
         lbl_unit.setFont(QFont("Microsoft YaHei", 10, QFont.Weight.Light))
-        lbl_unit.setStyleSheet("color: rgba(255,255,255,0.75);")
+        lbl_unit.setStyleSheet(f"color: {C['text_muted']};")
         layout.addWidget(lbl_unit)
 
         self.value_label = lbl_value
@@ -84,19 +81,19 @@ class ChartKpiCard(QFrame):
 
     @staticmethod
     def gold(title, value, unit):
-        return ChartKpiCard(title, value, unit, "#8B6914")
+        return ChartKpiCard(title, value, unit, "#B08A3A")
 
     @staticmethod
     def blue(title, value, unit):
-        return ChartKpiCard(title, value, unit, "#1565C0")
+        return ChartKpiCard(title, value, unit, "#5B8EAD")
 
     @staticmethod
     def teal(title, value, unit):
-        return ChartKpiCard(title, value, unit, "#00695C")
+        return ChartKpiCard(title, value, unit, "#5A9A94")
 
     @staticmethod
     def purple(title, value, unit):
-        return ChartKpiCard(title, value, unit, "#4A148C")
+        return ChartKpiCard(title, value, unit, "#8C78A8")
 
 
 class ChartCard(QFrame):
@@ -104,12 +101,13 @@ class ChartCard(QFrame):
 
     def __init__(self, title, parent=None):
         super().__init__(parent)
+        self.setObjectName("chartCard")
         self.setFixedHeight(280)
         self.setStyleSheet(f"""
-            QFrame {{
+            QFrame#chartCard {{
                 background: {_CHART_SURFACE};
                 border: 1px solid {_CHART_BORDER};
-                border-radius: {RADIUS['card']}px;
+                border-radius: 8px;
             }}
         """)
         layout = QVBoxLayout(self)
@@ -126,34 +124,17 @@ def _setup_ax_style(ax):
     """统一设置坐标轴样式"""
     ax.set_facecolor(_CHART_SURFACE)
     for spine in ax.spines.values():
-        spine.set_color("#FFFFFF26")
+        spine.set_color("#DDE5E0")
         spine.set_linewidth(0.8)
-    ax.tick_params(colors="#999999", labelsize=10)
-    ax.xaxis.label.set_color("#B2B2B2")
-    ax.yaxis.label.set_color("#B2B2B2")
-    ax.grid(True, linestyle="--", linewidth=0.5, color="#FFFFFF14", alpha=0.9)
+    ax.tick_params(colors="#68786F", labelsize=10)
+    ax.xaxis.label.set_color("#53645A")
+    ax.yaxis.label.set_color("#53645A")
+    ax.grid(True, linestyle="-", linewidth=0.6, color="#E8EEEA", alpha=1)
     ax.set_axisbelow(True)
 
 
-def _darken_hex(hex_color, amount=30):
-    c = QColor(hex_color)
-    c.setRed(max(0, c.red() - amount))
-    c.setGreen(max(0, c.green() - amount))
-    c.setBlue(max(0, c.blue() - amount))
-    return c.name()
-
-
-def _lighten_hex(hex_color, ratio=0.9):
-    from PyQt6.QtGui import QColor
-    c = QColor(hex_color)
-    r = min(255, int(c.red() + (255 - c.red()) * (1 - ratio)))
-    g = min(255, int(c.green() + (255 - c.green()) * (1 - ratio)))
-    b = min(255, int(c.blue() + (255 - c.blue()) * (1 - ratio)))
-    return f"#{r:02X}{g:02X}{b:02X}"
-
-
 class ChartAnalysisWidget(QWidget):
-    """图表分析页 — 高级暗色主题，5 张滚动图表 + KPI 卡片"""
+    """图表分析页 — 五张滚动图表与指标摘要"""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -165,24 +146,24 @@ class ChartAnalysisWidget(QWidget):
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 24, 32, 24)
-        layout.setSpacing(24)
-        self.setStyleSheet(f"background: {_CHART_BG};")
+        layout.setContentsMargins(28, 22, 28, 24)
+        layout.setSpacing(16)
+        self.setStyleSheet(f"background: {C['bg']};")
 
         # ── 标题 ──
         title = QLabel("图表分析")
         title.setFont(QFont("Microsoft YaHei", 22, QFont.Weight.Bold))
-        title.setStyleSheet("color: #FFFFFF;")
+        title.setStyleSheet(f"color: {C['text_primary']};")
         layout.addWidget(title)
 
         sub = QLabel("计算结果可视化分析（需要先进行计算）")
         sub.setFont(QFont("Microsoft YaHei", 11, QFont.Weight.Light))
-        sub.setStyleSheet("color: rgba(255,255,255,0.45);")
+        sub.setStyleSheet(f"color: {C['text_secondary']};")
         layout.addWidget(sub)
 
         # ── KPI 卡片区 ──
         kpi_row = QHBoxLayout()
-        kpi_row.setSpacing(14)
+        kpi_row.setSpacing(12)
 
         self.kpi_cards = [
             ChartKpiCard.green("总蓄积量",   "0.00",  "m³"),
@@ -207,17 +188,17 @@ class ChartAnalysisWidget(QWidget):
             }}
             QScrollBar:vertical {{
                 border: none;
-                background: rgba(255,255,255,0.06);
+                background: #E8EEEA;
                 width: 6px;
                 border-radius: 3px;
             }}
             QScrollBar::handle:vertical {{
-                background: rgba(255,255,255,0.2);
+                background: #AAB9B0;
                 border-radius: 3px;
                 min-height: 40px;
             }}
             QScrollBar::handle:vertical:hover {{
-                background: rgba(255,255,255,0.35);
+                background: #82958A;
             }}
             QScrollBar::add-line, QScrollBar::sub-line {{
                 border: none;
@@ -226,7 +207,7 @@ class ChartAnalysisWidget(QWidget):
         """)
 
         scroll_content = QWidget()
-        scroll_content.setStyleSheet(f"background: {_CHART_BG};")
+        scroll_content.setStyleSheet(f"background: {C['bg']};")
         content_layout = QVBoxLayout(scroll_content)
         content_layout.setContentsMargins(0, 8, 0, 0)
         content_layout.setSpacing(18)
@@ -244,7 +225,7 @@ class ChartAnalysisWidget(QWidget):
             card = ChartCard(title_text)
             fig, ax = plt.subplots(figsize=(9, 3.2), dpi=110)
             fig.patch.set_facecolor(_CHART_SURFACE)
-            fig.patch.set_alpha(0.0)
+            fig.patch.set_alpha(1.0)
             canvas = FigureCanvas(fig)
             canvas.setStyleSheet("background: transparent; border: none;")
             card_layout = card.layout()
@@ -315,7 +296,12 @@ class ChartAnalysisWidget(QWidget):
         species_vol = defaultdict(float)
         for r in results:
             sp = r.get("species", "") or r.get("检尺树种", "") or "未知"
-            species_vol[sp] += r.get("v_total", 0)
+            try:
+                volume = float(r.get("v_total", 0))
+            except (TypeError, ValueError):
+                continue
+            if np.isfinite(volume):
+                species_vol[sp] += volume
 
         axes   = self.axes
         canvases = self.canvases
@@ -329,7 +315,7 @@ class ChartAnalysisWidget(QWidget):
         for bar, h in zip(bars, volumes):
             if h > 0:
                 ax.text(bar.get_x() + bar.get_width() / 2, h, f"{h:.2f}",
-                        ha="center", va="bottom", fontsize=9, color="#A5D6A7", fontweight="bold")
+                        ha="center", va="bottom", fontsize=9, color="#326B4C", fontweight="bold")
         ax.set_xticks(x)
         ax.set_xticklabels([str(int(dc)) for dc in d_classes])
         ax.set_xlabel("径阶 (cm)", fontsize=11)
@@ -350,8 +336,8 @@ class ChartAnalysisWidget(QWidget):
         ax.set_xticklabels([str(int(dc)) for dc in d_classes])
         ax.set_xlabel("径阶 (cm)", fontsize=11)
         ax.set_ylabel("株数", fontsize=11)
-        ax.legend(loc="upper right", facecolor=_CHART_SURFACE, edgecolor="#FFFFFF26",
-                  labelcolor="#CCCCCC", fontsize=9)
+        ax.legend(loc="upper right", facecolor=_CHART_SURFACE, edgecolor=_CHART_BORDER,
+                  labelcolor=_CHART_TEXT, fontsize=9, framealpha=0.96)
         for label in ax.get_xticklabels() + ax.get_yticklabels():
             label.set_fontname("Microsoft YaHei")
 
@@ -359,16 +345,17 @@ class ChartAnalysisWidget(QWidget):
         ax = axes[2]
         ax.clear()
         _setup_ax_style(ax)
-        if species_vol:
-            labels = list(species_vol.keys())
-            sizes  = list(species_vol.values())
+        pie_data = [(label, size) for label, size in species_vol.items()
+                    if np.isfinite(size) and size > 0]
+        if pie_data:
+            labels, sizes = zip(*pie_data)
             palette = [COLORS["green"], COLORS["gold"], COLORS["blue"],
                        COLORS["teal"], COLORS["orange"], COLORS["purple"]]
             colors = [palette[i % len(palette)] for i in range(len(labels))]
             wedges, texts, autotexts = ax.pie(
                 sizes, labels=labels, autopct="%1.1f%%", startangle=90,
                 colors=colors,
-                textprops={"fontsize": 10, "color": "#E8F5E9"},
+                textprops={"fontsize": 10, "color": _CHART_TEXT},
                 wedgeprops=dict(width=0.52, edgecolor=_CHART_SURFACE, linewidth=2.5),
                 pctdistance=0.74,
             )
@@ -377,10 +364,10 @@ class ChartAnalysisWidget(QWidget):
                 at.set_fontweight("bold")
                 at.set_color("white")
             for t in texts:
-                t.set_color("#FFFFFFD9")
+                t.set_color(_CHART_TEXT)
         else:
             ax.text(0.5, 0.5, "暂无树种数据", transform=ax.transAxes,
-                    ha="center", va="center", color="#FFFFFF59", fontsize=12)
+                    ha="center", va="center", color=_CHART_MUTED, fontsize=12)
         ax.set_title("", fontsize=0)
 
         # ── 图 4：用材/半用材/薪材株数横向对比 ──
@@ -394,7 +381,7 @@ class ChartAnalysisWidget(QWidget):
         for bar, val in zip(bars, totals):
             if val > 0:
                 ax.text(val, bar.get_y() + bar.get_height() / 2, f"{int(val):,}",
-                        ha="left", va="center", fontsize=11, color="#E8F5E9", fontweight="bold")
+                        ha="left", va="center", fontsize=11, color="#326B4C", fontweight="bold")
         ax.set_xlabel("株数", fontsize=11)
         for label in ax.get_xticklabels() + ax.get_yticklabels():
             label.set_fontname("Microsoft YaHei")
@@ -411,14 +398,14 @@ class ChartAnalysisWidget(QWidget):
         ax.set_xticklabels([str(int(dc)) for dc in d_classes])
         ax.set_xlabel("径阶 (cm)", fontsize=11)
         ax.set_ylabel("体积 (m³)", fontsize=11)
-        ax.legend(loc="upper right", facecolor=_CHART_SURFACE, edgecolor="#FFFFFF26",
-                  labelcolor="#CCCCCC", fontsize=9)
+        ax.legend(loc="upper right", facecolor=_CHART_SURFACE, edgecolor=_CHART_BORDER,
+                  labelcolor=_CHART_TEXT, fontsize=9, framealpha=0.96)
         for bars in [b1, b2]:
             for bar in bars:
                 h = bar.get_height()
                 if h > 0:
                     ax.text(bar.get_x() + bar.get_width() / 2, h, f"{h:.2f}",
-                            ha="center", va="bottom", fontsize=8, color="#A5D6A7")
+                            ha="center", va="bottom", fontsize=8, color="#326B4C")
         for label in ax.get_xticklabels() + ax.get_yticklabels():
             label.set_fontname("Microsoft YaHei")
 
@@ -427,7 +414,3 @@ class ChartAnalysisWidget(QWidget):
             fig.tight_layout()
         for canvas in canvases:
             canvas.draw()
-
-
-# 导入 QColor 用于颜色辅助函数
-from PyQt6.QtGui import QColor

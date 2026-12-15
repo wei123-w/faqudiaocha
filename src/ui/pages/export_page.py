@@ -21,8 +21,8 @@ class ExportWidget(QWidget):
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(36, 24, 36, 24)
-        layout.setSpacing(20)
+        layout.setContentsMargins(28, 22, 28, 24)
+        layout.setSpacing(16)
 
         # 标题
         title = QLabel("报表生成导出")
@@ -34,7 +34,7 @@ class ExportWidget(QWidget):
         select_card = QFrame()
         select_card.setStyleSheet(f"""
             QFrame {{
-                background: {C['surface']};
+                background: {C['card']};
                 border: 1px solid {C['border_light']};
                 border-radius: {RADIUS['card']}px;
             }}
@@ -89,7 +89,7 @@ class ExportWidget(QWidget):
         path_card = QFrame()
         path_card.setStyleSheet(f"""
             QFrame {{
-                background: {C['surface']};
+                background: {C['card']};
                 border: 1px solid {C['border_light']};
                 border-radius: {RADIUS['card']}px;
             }}

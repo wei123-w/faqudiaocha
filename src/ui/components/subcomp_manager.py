@@ -155,6 +155,12 @@ class SubcompManager(QWidget):
         
         # 联动同步：第一个小班的县/乡镇/村变更时，自动同步到所有其他小班
         self._setup_basic_info_sync()
+
+    def append_all_data(self, items):
+        """追加小班数据，不清除或替换现有卡片。"""
+        for item in items or []:
+            card = self.add_subcomp()
+            card.fill_data(item)
     
     def _setup_basic_info_sync(self):
         """设置第一个小班的县/乡镇/村联动同步"""

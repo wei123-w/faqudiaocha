@@ -23,9 +23,10 @@ def _lighten(hex_color, ratio=0.9):
 
 
 class TemplateMgmtWidget(QWidget):
-    def __init__(self, data_manager, parent=None):
+    def __init__(self, data_manager, app_config=None, parent=None):
         super().__init__(parent)
         self.data_manager = data_manager
+        self.app_config = app_config
         self._template_dirs = []  # 所有已添加的模板目录路径列表
         self._load_dirs()
         self._setup_ui()
@@ -34,23 +35,40 @@ class TemplateMgmtWidget(QWidget):
     # ─────────── 持久化 ───────────
 
     def _config_path(self):
+        """模板目录配置文件：与 app_settings.json 同目录（源码 / 打包运行都能持久化）"""
+        if self.app_config is not None:
+            return self.app_config.template_dirs_path
+        from src.core.app_config import _default_base_dir
+        return os.path.join(_default_base_dir(), "config", "template_dirs.json")
+
+    def _legacy_config_path(self):
+        """早期版本误写到 src/config 下的文件，用于一次性迁移"""
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         return os.path.join(project_root, "config", "template_dirs.json")
 
     def _load_dirs(self):
         """从配置文件加载已保存的模板目录列表"""
+        import json
         path = self._config_path()
-        if os.path.exists(path):
+        loaded = None
+        for candidate in (path, self._legacy_config_path()):
+            if not os.path.exists(candidate):
+                continue
             try:
-                import json
-                with open(path, "r", encoding="utf-8") as f:
+                with open(candidate, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                if isinstance(data, list):
-                    self._template_dirs = [d for d in data if os.path.isdir(d)]
-                else:
-                    self._template_dirs = []
-            except Exception:
-                self._template_dirs = []
+                if isinstance(data, list) and data:
+                    loaded = data
+                    break
+            except (OSError, ValueError):
+                continue
+
+        if loaded:
+            # 保留全部记录，目录暂时不存在也不删除（避免外接盘未挂载时丢失）
+            self._template_dirs = [str(d) for d in loaded if isinstance(d, str)]
+            if not os.path.exists(path):
+                self._save_dirs()
+
         if not self._template_dirs:
             # 默认目录
             default = r"D:\Visual\项目\小鱼伐区调查计算系统\标准地"
@@ -61,16 +79,21 @@ class TemplateMgmtWidget(QWidget):
         """保存模板目录列表到配置文件"""
         import json
         path = self._config_path()
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(self._template_dirs, f, indent=2, ensure_ascii=False)
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(self._template_dirs, f, indent=2, ensure_ascii=False)
+            return True
+        except OSError as e:
+            QMessageBox.warning(self, "保存失败", f"模板目录无法写入配置文件：\n{path}\n\n{e}")
+            return False
 
     # ─────────── UI ───────────
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(36, 24, 36, 24)
-        layout.setSpacing(20)
+        layout.setContentsMargins(28, 22, 28, 24)
+        layout.setSpacing(16)
 
         title = QLabel("模板管理")
         title.setFont(QFont("Microsoft YaHei", 20, QFont.Weight.Bold))
@@ -241,8 +264,9 @@ class TemplateMgmtWidget(QWidget):
             return
 
         self._template_dirs.append(dir_path)
-        self._save_dirs()
-        self.refresh_templates()
+        if self._save_dirs():
+            self.refresh_templates()
+            QMessageBox.information(self, "已保存", f"模板文件夹已添加到列表并保存：\n{dir_path}")
 
     def remove_directory(self):
         """从列表中移除选中的模板目录"""
@@ -297,7 +321,7 @@ class TemplateMgmtWidget(QWidget):
         if data:
             main_win = self.window()
             main_win.apply_history_item({'all_subcomps_data': data, 'results': [], 'summary': {}})
-            main_win.nav_bar.setCurrentRow(2)
+            main_win.nav_bar.setCurrentRow(3)  # 跳转到「数据录入」
             QMessageBox.information(self, "成功", f"已成功加载 {len(data)} 个小班的数据！")
         else:
             QMessageBox.warning(self, "错误", "数据解析失败，请检查 DBF 文件格式。")

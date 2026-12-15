@@ -24,12 +24,25 @@ _DEFAULT_GENERAL = {
 _DEFAULT_PATHS = {
     "data_dir": "data",
     "report_dir": "dist/reports",
+    "cache_dir": "cache",
+    "map_layer_dir": "data/map_layers",
     "template_dir": "",
+}
+
+_DEFAULT_AI_ASSISTANT = {
+    "enabled": False,
+    "base_url": "",
+    "model": "",
+    "timeout_seconds": 45,
+    "share_context_by_default": False,
+    "profiles": [],
+    "active_profile_id": "",
 }
 
 _DEFAULT_SETTINGS = {
     "general": dict(_DEFAULT_GENERAL),
     "paths": dict(_DEFAULT_PATHS),
+    "ai_assistant": dict(_DEFAULT_AI_ASSISTANT),
 }
 
 
@@ -79,6 +92,93 @@ class AppConfig:
     def get_paths(self):
         return self.settings["paths"]
 
+    def get_ai_assistant(self):
+        settings = self.settings["ai_assistant"]
+        profiles = settings.setdefault("profiles", [])
+        if not profiles and (settings.get("base_url") or settings.get("model")):
+            profiles.append({
+                "id": "legacy-default",
+                "provider": "custom",
+                "name": "旧版 AI 配置",
+                "base_url": settings.get("base_url", ""),
+                "model": settings.get("model", ""),
+                "timeout_seconds": settings.get("timeout_seconds", 45),
+            })
+            settings["active_profile_id"] = "legacy-default"
+        active_id = settings.get("active_profile_id")
+        active = next((profile for profile in profiles if profile.get("id") == active_id), None)
+        if active:
+            settings.update({key: active.get(key, settings.get(key)) for key in ("provider", "name", "base_url", "model", "timeout_seconds")})
+        return settings
+
+    def save_ai_profile(self, profile):
+        settings = self.settings.setdefault("ai_assistant", dict(_DEFAULT_AI_ASSISTANT))
+        profiles = settings.setdefault("profiles", [])
+        candidate = dict(profile)
+        required = ("id", "name", "provider", "base_url", "model")
+        if any(not str(candidate.get(key, "")).strip() for key in required):
+            return False, ["配置名称、服务商、接口地址、模型和配置编号均不能为空"]
+        if not str(candidate["base_url"]).lower().startswith(("https://", "http://")):
+            return False, ["服务地址必须以 https:// 或 http:// 开头"]
+        try:
+            timeout = int(candidate.get("timeout_seconds", 45))
+        except (TypeError, ValueError):
+            return False, ["请求超时必须为 5 至 180 秒"]
+        if not 5 <= timeout <= 180:
+            return False, ["请求超时必须为 5 至 180 秒"]
+        candidate["timeout_seconds"] = timeout
+        for index, old in enumerate(profiles):
+            if old.get("id") == candidate["id"]:
+                profiles[index] = candidate
+                break
+        else:
+            profiles.append(candidate)
+        if not settings.get("active_profile_id"):
+            settings["active_profile_id"] = candidate["id"]
+        settings.update({key: candidate[key] for key in ("id", "provider", "name", "base_url", "model", "timeout_seconds")})
+        return True, []
+
+    def set_default_ai_profile(self, profile_id):
+        settings = self.settings.setdefault("ai_assistant", dict(_DEFAULT_AI_ASSISTANT))
+        profile = next((item for item in settings.get("profiles", []) if item.get("id") == profile_id), None)
+        if not profile:
+            return False
+        settings["active_profile_id"] = profile_id
+        settings.update({key: profile.get(key) for key in ("id", "provider", "name", "base_url", "model", "timeout_seconds")})
+        return True
+
+    def delete_ai_profile(self, profile_id):
+        settings = self.settings.setdefault("ai_assistant", dict(_DEFAULT_AI_ASSISTANT))
+        profiles = settings.setdefault("profiles", [])
+        settings["profiles"] = [item for item in profiles if item.get("id") != profile_id]
+        if settings.get("active_profile_id") == profile_id:
+            settings["active_profile_id"] = settings["profiles"][0]["id"] if settings["profiles"] else ""
+            active = next((item for item in settings["profiles"] if item["id"] == settings["active_profile_id"]), None)
+            if active:
+                settings.update({key: active.get(key) for key in ("id", "provider", "name", "base_url", "model", "timeout_seconds")})
+            else:
+                settings.update({"id": "", "provider": "custom", "name": "", "base_url": "", "model": ""})
+        return True
+
+    def set_ai_assistant(self, values):
+        candidate = dict(self.settings.get("ai_assistant", _DEFAULT_AI_ASSISTANT))
+        candidate.update(values)
+        errors = []
+        base_url = str(candidate.get("base_url", "")).strip()
+        if base_url and not base_url.lower().startswith(("https://", "http://")):
+            errors.append("AI 服务地址必须以 https:// 或 http:// 开头")
+        if candidate.get("enabled") and not str(candidate.get("model", "")).strip():
+            errors.append("启用云端 AI 前请填写模型名称")
+        if not 5 <= int(candidate.get("timeout_seconds", 45)) <= 180:
+            errors.append("请求超时范围为 5 至 180 秒")
+        if errors:
+            return False, errors
+        candidate["base_url"] = base_url.rstrip("/")
+        candidate["model"] = str(candidate.get("model", "")).strip()
+        candidate["timeout_seconds"] = int(candidate.get("timeout_seconds", 45))
+        self.settings["ai_assistant"] = candidate
+        return True, []
+
     def resolve_path(self, value):
         if not value:
             return ""
@@ -91,6 +191,12 @@ class AppConfig:
 
     def resolve_report_dir(self):
         return self.resolve_path(self.get_paths().get("report_dir", "dist/reports"))
+
+    def resolve_cache_dir(self):
+        return self.resolve_path(self.get_paths().get("cache_dir", "cache"))
+
+    def resolve_map_layer_dir(self):
+        return self.resolve_path(self.get_paths().get("map_layer_dir", "data/map_layers"))
 
     def resolve_template_dir(self):
         return self.resolve_path(self.get_paths().get("template_dir", "")) or ""
@@ -120,8 +226,15 @@ class AppConfig:
 
     def validate_paths(self, values):
         errors = []
-        for key, label in (("data_dir", "历史数据目录"), ("report_dir", "报表输出目录")):
-            raw = str(values.get(key, "")).strip()
+        candidate = dict(self.get_paths())
+        candidate.update(values)
+        for key, label in (
+            ("data_dir", "历史数据目录"),
+            ("report_dir", "报表输出目录"),
+            ("cache_dir", "系统缓存目录"),
+            ("map_layer_dir", "地图图层保存目录"),
+        ):
+            raw = str(candidate.get(key, "")).strip()
             if not raw:
                 errors.append(f"{label}不能为空")
                 continue
@@ -174,8 +287,14 @@ class AppConfig:
                 "a": 0.0000657380,
                 "b": 1.770779,
                 "c": 1.067907,
-                "output_rates": {"default": 75.0},
-                "spec_rates": {"default": 75.0},
+                "output_rates": {
+                    "6": 36.28, "8": 46.95, "10": 61.49, "12": 65.7,
+                    "14": 71.1, "16": 74.3, "18": 76.8, "default": 75.0,
+                },
+                "spec_rates": {
+                    "6": 0.0, "8": 11.45, "10": 41.50, "12": 60.0,
+                    "14": 69.50, "16": 73.80, "18": 76.30, "default": 75.0,
+                },
             },
             "松木": {
                 "type": "binary",
@@ -233,6 +352,18 @@ class AppConfig:
                             errors.append(f"{species} 径阶 {diameter} 的{label}必须在 0 到 100 之间")
                     except (TypeError, ValueError):
                         errors.append(f"{species} 径阶 {diameter} 的{label}必须是数字")
+            output_rates = params.get("output_rates", {})
+            spec_rates = params.get("spec_rates", {})
+            if isinstance(output_rates, dict) and isinstance(spec_rates, dict):
+                for diameter, spec_rate in spec_rates.items():
+                    total_rate = output_rates.get(diameter, output_rates.get("default"))
+                    if total_rate is None:
+                        continue
+                    try:
+                        if float(spec_rate) > float(total_rate):
+                            errors.append(f"{species} 径阶 {diameter} 的规格材率不能大于总出材率")
+                    except (TypeError, ValueError):
+                        pass
         return errors
 
     def save_formulas(self, config):

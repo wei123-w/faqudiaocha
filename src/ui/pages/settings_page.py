@@ -15,6 +15,8 @@ from src.ui.pages.settings_panels import (
     PathSettingsPanel,
     MaintenanceSettingsPanel,
 )
+from src.ui.pages.ai_assistant_settings import AIAssistantSettingsPanel
+from src.ui.pages.about_panel import AboutPanel
 
 
 class SettingsWidget(QWidget):
@@ -30,7 +32,7 @@ class SettingsWidget(QWidget):
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(36, 24, 36, 24)
+        layout.setContentsMargins(28, 22, 28, 24)
         layout.setSpacing(16)
 
         title = QLabel("系统设置")
@@ -45,7 +47,7 @@ class SettingsWidget(QWidget):
         self.nav.setFixedWidth(180)
         self.nav.setStyleSheet(f"""
             QListWidget {{
-                background: {C['surface']};
+                background: {C['card']};
                 border: 1px solid {C['border_light']};
                 border-radius: {RADIUS['panel']}px;
                 font-size: 13px;
@@ -61,7 +63,7 @@ class SettingsWidget(QWidget):
                 color: {C['primary']};
             }}
         """)
-        for text in ["常规设置", "计算参数", "路径与数据", "备份与维护"]:
+        for text in ["常规设置", "计算参数", "路径与数据", "备份与维护", "AI 助手", "关于系统"]:
             item = QListWidgetItem(text)
             item.setSizeHint(QSize(160, 40))
             self.nav.addItem(item)
@@ -72,6 +74,8 @@ class SettingsWidget(QWidget):
         path_panel = PathSettingsPanel(self.app_config)
         self.stack.addWidget(path_panel)
         self.stack.addWidget(MaintenanceSettingsPanel(self.app_config, self.data_manager))
+        self.stack.addWidget(AIAssistantSettingsPanel(self.app_config))
+        self.stack.addWidget(AboutPanel(self.app_config))
 
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.nav.setCurrentRow(0)

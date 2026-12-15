@@ -3,20 +3,21 @@
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
-    QPushButton, QScrollArea, QSizePolicy
+    QPushButton, QScrollArea, QSizePolicy, QProgressBar
 )
-from PyQt6.QtCore import Qt, QPropertyAnimation, QEasingCurve, QRect
-from PyQt6.QtGui import QFont, QColor, QLinearGradient, QPainter, QPalette
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QFont
 
 from src.ui.styles import C, RADIUS
 from src.ui.components._helpers import _lighten, _darken
+from src.ui.components.line_icons import line_icon
 
 
 # ─── 步骤数据定义 ─────────────────────────────────────────────
 STEPS = [
     {
         "num": 1,
-        "icon": "📂",
+        "icon": "template",
         "title": "选择调查模板",
         "subtitle": "导入数据源",
         "color": C["primary"],
@@ -30,7 +31,7 @@ STEPS = [
     },
     {
         "num": 2,
-        "icon": "📝",
+        "icon": "entry",
         "title": "填写调查数据",
         "subtitle": "录入与编辑",
         "color": C["blue"],
@@ -44,7 +45,7 @@ STEPS = [
     },
     {
         "num": 3,
-        "icon": "🧮",
+        "icon": "result",
         "title": "一键精准计算",
         "subtitle": "材积与出材",
         "color": C["accent"],
@@ -58,7 +59,7 @@ STEPS = [
     },
     {
         "num": 4,
-        "icon": "📊",
+        "icon": "chart",
         "title": "图表可视化分析",
         "subtitle": "结果展示",
         "color": C["teal"],
@@ -72,7 +73,7 @@ STEPS = [
     },
     {
         "num": 5,
-        "icon": "📤",
+        "icon": "export",
         "title": "导出标准报表",
         "subtitle": "生成正式文档",
         "color": "#7B1FA2",
@@ -95,7 +96,7 @@ class StepCard(QFrame):
         self._step = step_data
         self._is_active = is_active
         self._is_completed = is_completed
-        self.setFixedHeight(120)
+        self.setFixedHeight(126)
         self._build_ui()
 
     def _build_ui(self):
@@ -103,98 +104,108 @@ class StepCard(QFrame):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        color = self._step["color"]
-        is_act = self._is_active
-        is_cmp = self._is_completed
-
         # 左侧状态条
-        status_bar = QFrame()
-        status_bar.setFixedWidth(4)
-        if is_act:
-            status_bar.setStyleSheet(f"background: {color}; border-radius: 2px 0 0 2px;")
-        elif is_cmp:
-            status_bar.setStyleSheet(f"background: {_lighten(color, 0.6)}; border-radius: 2px 0 0 2px;")
-        else:
-            status_bar.setStyleSheet(f"background: {C['border']}; border-radius: 2px 0 0 2px;")
-        layout.addWidget(status_bar)
+        self.status_bar = QFrame()
+        self.status_bar.setFixedWidth(4)
+        layout.addWidget(self.status_bar)
 
         # 内容区
-        content = QFrame()
-        content.setStyleSheet(f"""
-            QFrame {{
-                background: {"{_lighten(color, 0.94)}" if is_act else C["surface"]};
-                border: 1.5px solid {"{color}" if is_act else C["border_light"]};
-                border-radius: {RADIUS["card"]}px;
-                border-left: none;
-            }}
-            QFrame:hover {{
-                border-color: {"{color}" if is_act else C["border"]};
-            }}
-        """)
-        c_layout = QHBoxLayout(content)
-        c_layout.setContentsMargins(16, 12, 16, 12)
-        c_layout.setSpacing(14)
+        self.content_frame = QFrame()
+        self.content_frame.setObjectName("stepContent")
+        c_layout = QHBoxLayout(self.content_frame)
+        c_layout.setContentsMargins(18, 14, 20, 14)
+        c_layout.setSpacing(16)
 
         # 步骤序号圆圈
-        circle = QFrame()
-        circle.setFixedSize(36, 36)
-        circle.setStyleSheet(f"""
-            QFrame {{
-                background: {"{color}" if is_act else C["border_light"]};
-                border-radius: 18px;
-            }}
-        """)
-        circle_layout = QVBoxLayout(circle)
+        self.circle = QFrame()
+        self.circle.setObjectName("stepNumber")
+        self.circle.setFixedSize(38, 38)
+        circle_layout = QVBoxLayout(self.circle)
         circle_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        num_lbl = QLabel(str(self._step["num"]))
-        num_lbl.setFont(QFont("Microsoft YaHei", 13, QFont.Weight.Bold))
-        num_lbl.setStyleSheet(f"color: {'white' if is_act or is_cmp else C['text_muted']};")
-        circle_layout.addWidget(num_lbl)
-        c_layout.addWidget(circle)
+        self.num_label = QLabel(str(self._step["num"]))
+        self.num_label.setFont(QFont("Microsoft YaHei", 13, QFont.Weight.Bold))
+        circle_layout.addWidget(self.num_label)
+        c_layout.addWidget(self.circle)
 
         # 图标
-        icon_lbl = QLabel(self._step["icon"])
-        icon_lbl.setFont(QFont("", 22))
-        icon_lbl.setFixedWidth(32)
-        c_layout.addWidget(icon_lbl)
+        self.icon_badge = QFrame()
+        self.icon_badge.setObjectName("stepIconBadge")
+        self.icon_badge.setFixedSize(40, 40)
+        icon_layout = QVBoxLayout(self.icon_badge)
+        icon_layout.setContentsMargins(0, 0, 0, 0)
+        self.icon_label = QLabel()
+        self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon_layout.addWidget(self.icon_label)
+        c_layout.addWidget(self.icon_badge)
 
         # 文字信息
         text_layout = QVBoxLayout()
-        text_layout.setSpacing(2)
+        text_layout.setSpacing(6)
 
         title_row = QHBoxLayout()
-        title_lbl = QLabel(self._step["title"])
-        title_lbl.setFont(QFont("Microsoft YaHei", 13, QFont.Weight.Bold))
-        title_lbl.setStyleSheet(f"color: {'{color}' if is_act else C['text_primary']};")
-        title_row.addWidget(title_lbl)
+        self.title_label = QLabel(self._step["title"])
+        self.title_label.setFont(QFont("Microsoft YaHei", 14, QFont.Weight.Bold))
+        title_row.addWidget(self.title_label)
 
-        if is_cmp:
-            check = QLabel("✓")
-            check.setFont(QFont("", 12))
-            check.setStyleSheet(f"color: {C['success']};")
-            title_row.addWidget(check)
+        self.check_label = QLabel("✓")
+        self.check_label.setFont(QFont("Microsoft YaHei", 12))
+        self.check_label.setStyleSheet(f"color: {C['success']};")
+        title_row.addWidget(self.check_label)
         title_row.addStretch()
         text_layout.addLayout(title_row)
 
-        sub_lbl = QLabel(self._step["subtitle"])
-        sub_lbl.setFont(QFont("Microsoft YaHei", 10, QFont.Weight.Light))
-        sub_lbl.setStyleSheet(f"color: {C['text_muted']};")
-        text_layout.addWidget(sub_lbl)
+        self.subtitle_label = QLabel(self._step["subtitle"])
+        self.subtitle_label.setFont(QFont("Microsoft YaHei", 10, QFont.Weight.Medium))
+        text_layout.addWidget(self.subtitle_label)
 
-        desc_lbl = QLabel(self._step["desc"])
-        desc_lbl.setFont(QFont("Microsoft YaHei", 10, QFont.Weight.Normal))
-        desc_lbl.setStyleSheet(f"color: {C['text_secondary']};")
-        desc_lbl.setWordWrap(True)
-        desc_lbl.setMaximumHeight(36)
-        text_layout.addWidget(desc_lbl)
+        self.desc_label = QLabel(self._step["desc"])
+        self.desc_label.setFont(QFont("Microsoft YaHei", 10, QFont.Weight.Normal))
+        self.desc_label.setWordWrap(True)
+        self.desc_label.setMaximumHeight(38)
+        text_layout.addWidget(self.desc_label)
 
         c_layout.addLayout(text_layout)
-        layout.addWidget(content)
+        layout.addWidget(self.content_frame)
+        self._apply_state()
 
     def set_state(self, is_active, is_completed):
         self._is_active = is_active
         self._is_completed = is_completed
-        self._build_ui()
+        self._apply_state()
+
+    def _apply_state(self):
+        color = self._step["color"]
+        is_active = self._is_active
+        is_completed = self._is_completed
+        if is_active:
+            status_color = color
+        elif is_completed:
+            status_color = _lighten(color, 0.6)
+        else:
+            status_color = C["border"]
+        self.status_bar.setStyleSheet(f"background: {status_color}; border-radius: 2px 0 0 2px;")
+        background = _lighten(color, 0.12) if is_active else C["surface"]
+        border = _lighten(color, 0.48) if is_active else C["border_light"]
+        hover_border = _lighten(color, 0.35) if is_active else C["border"]
+        self.content_frame.setStyleSheet(f"""
+            QFrame#stepContent {{
+                background: {background};
+                border: 1px solid {border};
+                border-radius: 12px;
+                border-left: none;
+            }}
+            QFrame#stepContent:hover {{ border-color: {hover_border}; }}
+        """)
+        number_bg = color if is_active else C['primary_bg'] if is_completed else "#EEF2EF"
+        number_fg = "white" if is_active else C['primary'] if is_completed else C['text_muted']
+        self.circle.setStyleSheet(f"QFrame#stepNumber {{ background: {number_bg}; border-radius: 19px; }}")
+        self.num_label.setStyleSheet(f"color: {number_fg}; border: none; background: transparent;")
+        self.icon_badge.setStyleSheet(f"QFrame#stepIconBadge {{ background: {_lighten(color, 0.18)}; border-radius: 12px; }}")
+        self.icon_label.setPixmap(line_icon(self._step["icon"], color, 22).pixmap(22, 22))
+        self.title_label.setStyleSheet(f"color: {C['text_primary']}; border: none; background: transparent;")
+        self.subtitle_label.setStyleSheet(f"color: {color if is_active else C['text_muted']}; border: none; background: transparent;")
+        self.desc_label.setStyleSheet(f"color: {C['text_secondary']}; border: none; background: transparent;")
+        self.check_label.setVisible(is_completed)
 
 
 class OperationStepsWidget(QWidget):
@@ -209,8 +220,8 @@ class OperationStepsWidget(QWidget):
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(36, 24, 36, 24)
-        layout.setSpacing(20)
+        layout.setContentsMargins(28, 22, 28, 24)
+        layout.setSpacing(16)
 
         # ── 页面标题 ──
         title_row = QHBoxLayout()
@@ -226,18 +237,22 @@ class OperationStepsWidget(QWidget):
         title_row.addStretch()
         layout.addLayout(title_row)
 
-        # ── 进度条 ──
-        progress_frame = QFrame()
-        progress_frame.setFixedHeight(6)
-        progress_frame.setStyleSheet(f"background: {C['border_light']}; border-radius: 3px;")
-        p_layout = QHBoxLayout(progress_frame)
-        p_layout.setContentsMargins(0, 0, 0, 0)
-        self.progress_fill = QFrame()
-        self.progress_fill.setFixedHeight(6)
-        self.progress_fill.setFixedWidth(0)
-        self.progress_fill.setStyleSheet(f"background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {C['primary']}, stop:1 {C['primary_light']}); border-radius: 3px;")
-        p_layout.addWidget(self.progress_fill)
-        layout.addWidget(progress_frame)
+        progress_row = QHBoxLayout()
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, len(STEPS) - 1)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setFixedHeight(8)
+        self.progress_bar.setStyleSheet(f"""
+            QProgressBar {{ background: #E7ECE8; border: none; border-radius: 4px; }}
+            QProgressBar::chunk {{ background: {C['primary_light']}; border-radius: 4px; }}
+        """)
+        self.progress_label = QLabel(f"第 1 步 / 共 {len(STEPS)} 步")
+        self.progress_label.setFont(QFont("Microsoft YaHei", 10, QFont.Weight.Medium))
+        self.progress_label.setStyleSheet(f"color: {C['text_secondary']};")
+        progress_row.addWidget(self.progress_bar, 1)
+        progress_row.addWidget(self.progress_label)
+        layout.addLayout(progress_row)
 
         # ── 步骤卡片列表 ──
         scroll = QScrollArea()
@@ -246,8 +261,8 @@ class OperationStepsWidget(QWidget):
 
         scroll_content = QWidget()
         self.steps_layout = QVBoxLayout(scroll_content)
-        self.steps_layout.setContentsMargins(0, 8, 0, 0)
-        self.steps_layout.setSpacing(12)
+        self.steps_layout.setContentsMargins(0, 6, 0, 0)
+        self.steps_layout.setSpacing(10)
 
         for step in STEPS:
             card = StepCard(step)
@@ -266,12 +281,12 @@ class OperationStepsWidget(QWidget):
         bottom.setFixedHeight(64)
         bottom.setStyleSheet(f"""
             QFrame {{
-                background: {C['surface']};
+                background: {C['card']};
                 border-top: 1px solid {C['border_light']};
             }}
         """)
         bottom_layout = QHBoxLayout(bottom)
-        bottom_layout.setContentsMargins(36, 10, 36, 10)
+        bottom_layout.setContentsMargins(28, 10, 28, 10)
         bottom_layout.setSpacing(12)
 
         self.btn_prev = QPushButton("上一步")
@@ -374,12 +389,8 @@ class OperationStepsWidget(QWidget):
             )
 
         # 更新进度条
-        target_w = int(self.progress_fill.parent().width() * (self._current_step / (len(STEPS) - 1))) if len(STEPS) > 1 else 0
-        self._animate_progress(target_w)
-
-    def _animate_progress(self, target_width):
-        # 直接设置宽度，不使用动画
-        self.progress_fill.setFixedWidth(target_width)
+        self.progress_bar.setValue(self._current_step)
+        self.progress_label.setText(f"第 {self._current_step + 1} 步 / 共 {len(STEPS)} 步")
 
     def _prev_step(self):
         if self._current_step > 0:

@@ -433,3 +433,120 @@ def stagger_cards(cards, start_delay=60, duration=350):
     """卡片依次入场动画"""
     for i, card in enumerate(cards):
         QTimer.singleShot(i * start_delay, lambda w=card, d=duration: fade_slide_up(w, d))
+
+
+# ═══════════════════════════════════════════════════════════
+#  呼吸文字动画
+# ═══════════════════════════════════════════════════════════
+
+class BreathingLabel(QLabel):
+    """单行逐字呼吸标签 — 文字亮度与光晕按呼吸节奏错开变化"""
+
+    _GLOW_DIRECTIONS = [
+        (-1, 0), (1, 0), (0, -1), (0, 1),
+        (-1, -1), (1, -1), (-1, 1), (1, 1),
+    ]
+
+    def __init__(self, text="", parent=None, base_color="#FFFFFF",
+                 glow_color="#F4E7B5", breath_duration=3600, stagger=0.30,
+                 min_alpha=0.88, max_alpha=1.0, glow_min_alpha=22,
+                 glow_max_alpha=70, letter_spacing=0,
+                 outline_color=None, outline_alpha=150, outline_offset=1.4, glow_offset=2.0):
+        super().__init__(text, parent)
+        self._base_color = QColor(base_color)
+        self._glow_color = QColor(glow_color)
+        self._duration = max(1000, int(breath_duration))
+        self._stagger = float(stagger)
+        self._min_alpha = float(min_alpha)
+        self._max_alpha = float(max_alpha)
+        self._glow_min_alpha = int(glow_min_alpha)
+        self._glow_max_alpha = int(glow_max_alpha)
+        self._letter_spacing = int(letter_spacing)
+        self._outline_color = QColor(outline_color) if outline_color else None
+        self._outline_alpha = int(outline_alpha)
+        self._outline_offset = float(outline_offset)
+        self._glow_offset = float(glow_offset)
+        self._phase = 0.0
+        self._breathing = True
+        self.setStyleSheet("background: transparent; border: none;")
+
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(33)
+
+    def _tick(self):
+        if not self._breathing or not self.text():
+            return
+        step = (2 * math.pi * 33) / self._duration
+        self._phase = (self._phase + step) % (2 * math.pi)
+        self.update()
+
+    def set_breathing(self, enabled):
+        """开关呼吸动画；关闭后保持当前明亮状态"""
+        self._breathing = bool(enabled)
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        painter.setFont(self.font())
+
+        text = self.text()
+        if not text:
+            painter.end()
+            return
+
+        fm = painter.fontMetrics()
+        alignment = self.alignment()
+        widths = [fm.horizontalAdvance(ch) for ch in text]
+        total_width = sum(widths) + self._letter_spacing * max(0, len(text) - 1)
+
+        if alignment & Qt.AlignmentFlag.AlignRight:
+            start_x = self.width() - total_width
+        elif alignment & Qt.AlignmentFlag.AlignHCenter:
+            start_x = (self.width() - total_width) / 2
+        else:
+            start_x = 0
+
+        if alignment & Qt.AlignmentFlag.AlignBottom:
+            baseline_y = self.height() - fm.descent()
+        elif alignment & Qt.AlignmentFlag.AlignVCenter:
+            baseline_y = (self.height() - fm.height()) / 2 + fm.ascent()
+        else:
+            baseline_y = fm.ascent()
+
+        x = start_x
+        for i, ch in enumerate(text):
+            breath = (1 + math.sin(self._phase + i * self._stagger)) / 2
+            glow_alpha = int(self._glow_min_alpha + (self._glow_max_alpha - self._glow_min_alpha) * breath)
+
+            glow = QColor(self._glow_color)
+            glow.setAlpha(glow_alpha)
+            painter.setPen(glow)
+            for dx, dy in self._GLOW_DIRECTIONS:
+                painter.drawText(QPointF(x + dx * self._glow_offset, baseline_y + dy * self._glow_offset), ch)
+
+            if self._outline_color is not None:
+                outline = QColor(self._outline_color)
+                outline.setAlpha(self._outline_alpha)
+                painter.setPen(outline)
+                for dx, dy in self._GLOW_DIRECTIONS:
+                    painter.drawText(QPointF(x + dx * self._outline_offset, baseline_y + dy * self._outline_offset), ch)
+
+            main_color = self._blend_color(self._base_color, self._glow_color, breath)
+            main_color.setAlphaF(self._min_alpha + (self._max_alpha - self._min_alpha) * breath)
+            painter.setPen(main_color)
+            painter.drawText(QPointF(x, baseline_y), ch)
+            x += widths[i] + self._letter_spacing
+
+        painter.end()
+
+    @staticmethod
+    def _blend_color(c1, c2, t):
+        return QColor(
+            int(c1.red() + (c2.red() - c1.red()) * t),
+            int(c1.green() + (c2.green() - c1.green()) * t),
+            int(c1.blue() + (c2.blue() - c1.blue()) * t)
+        )
+

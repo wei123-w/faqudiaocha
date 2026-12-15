@@ -32,7 +32,7 @@ class DataManager:
             "标准地检尺数据": ["标准地号", "标准地面积(平方米)", "检尺树种", "径阶(cm)", "检尺类型(用材/半用材/薪材)", "株数", "树高(m)"],
             "迹地更新信息": ["更新等级", "更新方式", "更新树种", "更新时间"]
         }
-        species_list = ["杉木", "松木", "桉树"]
+        species_list = ["杉木", "松木", "桉树", "软阔"]
         for species in species_list:
             file_path = os.path.join(self.templates_dir, f"{species}调查模板.xlsx")
             if not os.path.exists(file_path):
@@ -363,8 +363,7 @@ class DataManager:
         except:
             return False
 
-    def save_multi_subcomps(self, all_subcomps_data, results=None, summaries=None):
-        import json
+    def save_multi_subcomps(self, all_subcomps_data, results=None, summaries=None, calculation=None):
         from datetime import datetime
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         filename = f"多小班_{timestamp}.json"
@@ -375,8 +374,35 @@ class DataManager:
             "all_subcomps_data": all_subcomps_data,
             "subcomp_count": len(all_subcomps_data),
             "results": results if results else {},
-            "summaries": summaries if summaries else {}
+            "summaries": summaries if summaries else {},
+            "calculation": calculation or {},
+            "exports": []
         }
         with open(file_path, "w", encoding="utf-8") as f:
             json.dump(history_item, f, indent=4, ensure_ascii=False)
         return file_path
+
+    def update_history_exports(self, history_path, exported_files):
+        """将导出文件清单追加到对应的多小班历史记录。"""
+        if not history_path or not os.path.isfile(history_path):
+            return False
+        try:
+            with open(history_path, "r", encoding="utf-8") as f:
+                item = json.load(f)
+            exports_by_path = {
+                entry.get("path"): entry for entry in item.get("exports", [])
+                if entry.get("path")
+            }
+            for path in exported_files:
+                absolute = os.path.abspath(path)
+                exports_by_path[absolute] = {
+                    "name": os.path.basename(absolute),
+                    "path": absolute,
+                    "exported_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                }
+            item["exports"] = list(exports_by_path.values())
+            with open(history_path, "w", encoding="utf-8") as f:
+                json.dump(item, f, indent=4, ensure_ascii=False)
+            return True
+        except (OSError, ValueError, TypeError):
+            return False

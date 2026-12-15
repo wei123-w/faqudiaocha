@@ -168,7 +168,8 @@ class Exporter:
             return ""
         try:
             f_val = float(val)
-            if hide_zero and f_val == 0:
+            # 考虑浮点精度：按指定小数位四舍五入后为 0 也视为 0
+            if hide_zero and round(f_val, decimals) == 0:
                 return ""
             if decimals == 0:
                 return str(int(round(f_val)))
@@ -210,8 +211,8 @@ class Exporter:
             # 兼容 UI 的括号格式 key 和 DBF 导入的斜杠格式 key
             _county = basic.get('县/林场', basic.get('县(林场)', '田林县'))
             header_top = Table([
-                [Paragraph(f"县（林场）：<u> {_county} </u>", u_style), 
-                 Paragraph("单位：公顷、立方米、株、釐米", self.right_style),],
+                [Paragraph(f"县（林场）：<u width=\"0.5\"> {_county} </u>", u_style),
+                 Paragraph("单位：公顷、立方米、株、厘米", self.right_style),],
                 ["", ""],  # 第二行：实现双横线
             ], colWidths=[9*cm, 9*cm], rowHeights=[None, 1])
             header_top.setStyle(TableStyle([
@@ -234,7 +235,7 @@ class Exporter:
                     val_str = "      "
                 else:
                     val_str = str(value)
-                return Paragraph(f"{label}：<u> {val_str} </u>", u_style)
+                return Paragraph(f"{label}：<u width=\"0.5\"> {val_str} </u>", u_style)
 
             # 兼容 UI 括号格式和 DBF 斜杠格式的 key
             _township = basic.get('乡/分场', basic.get('乡(分场)', ''))
@@ -586,58 +587,54 @@ class Exporter:
                             row['linzhong'] if is_main else "", row['species'], row['origin'], row['age'],
                             self._fmt(row['ybd'], 1), self._fmt(row['avg_d'], 1), self._fmt(row['avg_h'], 1),
                             row['gxdj'], self._fmt(row['vol_ha'], 1), self._fmt(row['vol_total'], 0), str(int(row['trees_total'])),
-                            self._fmt(row['out_total'], 0), self._fmt(row['out_spec'], 0), self._fmt(row['out_small'], 0),
+                            self._fmt(row['out_total'], 0, hide_zero=True), self._fmt(row['out_spec'], 0, hide_zero=True), self._fmt(row['out_small'], 0, hide_zero=True),
                             row['up_mode'], row['up_species'], row['up_time']
                         ])
                         for key in lb_sum: lb_sum[key] += row[key]
                     
                     # 林班合计 — "林班合计"在经营班列(3)，合并3-5
-                    lb_vol_ha = lb_sum['vol_total'] / lb_sum['area'] if lb_sum['area'] > 0 else 0
                     table_data.append([
-                        town, village, linban, "林班合计", "", "", "", 
-                        self._fmt(lb_sum['area'], 1), "", "", "", "", "", "", "", "", 
-                        self._fmt(lb_vol_ha, 1), 
-                        self._fmt(lb_sum['vol_total'], 0), self._fmt(lb_sum['trees_total'], 0), 
-                        self._fmt(lb_sum['out_total'], 0), self._fmt(lb_sum['out_spec'], 0), self._fmt(lb_sum['out_small'], 0), 
+                        town, village, linban, "林班合计", "", "", "",
+                        self._fmt(lb_sum['area'], 1), "", "", "", "", "", "", "", "",
+                        "",
+                        self._fmt(lb_sum['vol_total'], 0), self._fmt(lb_sum['trees_total'], 0),
+                        self._fmt(lb_sum['out_total'], 0, hide_zero=True), self._fmt(lb_sum['out_spec'], 0, hide_zero=True), self._fmt(lb_sum['out_small'], 0, hide_zero=True),
                         "", "", ""
                     ])
                     merge_rows.append((len(table_data) - 1, 'linban'))
                     for key in v_sum: v_sum[key] += lb_sum[key]
 
                 # 村合计 — "合计"在林班列(2)，合并2-5
-                v_vol_ha = v_sum['vol_total'] / v_sum['area'] if v_sum['area'] > 0 else 0
                 table_data.append([
-                    town, village, "合计", "", "", "", "", 
-                    self._fmt(v_sum['area'], 1), "", "", "", "", "", "", "", "", 
-                    self._fmt(v_vol_ha, 1), 
-                    self._fmt(v_sum['vol_total'], 0), self._fmt(v_sum['trees_total'], 0), 
-                    self._fmt(v_sum['out_total'], 0), self._fmt(v_sum['out_spec'], 0), self._fmt(v_sum['out_small'], 0), 
+                    town, village, "合计", "", "", "", "",
+                    self._fmt(v_sum['area'], 1), "", "", "", "", "", "", "", "",
+                    "",
+                    self._fmt(v_sum['vol_total'], 0), self._fmt(v_sum['trees_total'], 0),
+                    self._fmt(v_sum['out_total'], 0, hide_zero=True), self._fmt(v_sum['out_spec'], 0, hide_zero=True), self._fmt(v_sum['out_small'], 0, hide_zero=True),
                     "", "", ""
                 ])
                 merge_rows.append((len(table_data) - 1, 'village'))
                 for key in t_sum: t_sum[key] += v_sum[key]
 
             # 乡合计 — "合计"在村(站)列(1)，合并1-5
-            t_vol_ha = t_sum['vol_total'] / t_sum['area'] if t_sum['area'] > 0 else 0
             table_data.append([
-                town, "合计", "", "", "", "", "", 
-                self._fmt(t_sum['area'], 1), "", "", "", "", "", "", "", "", 
-                self._fmt(t_vol_ha, 1), 
-                self._fmt(t_sum['vol_total'], 0), self._fmt(t_sum['trees_total'], 0), 
-                self._fmt(t_sum['out_total'], 0), self._fmt(t_sum['out_spec'], 0), self._fmt(t_sum['out_small'], 0), 
+                town, "合计", "", "", "", "", "",
+                self._fmt(t_sum['area'], 1), "", "", "", "", "", "", "", "",
+                "",
+                self._fmt(t_sum['vol_total'], 0), self._fmt(t_sum['trees_total'], 0),
+                self._fmt(t_sum['out_total'], 0, hide_zero=True), self._fmt(t_sum['out_spec'], 0, hide_zero=True), self._fmt(t_sum['out_small'], 0, hide_zero=True),
                 "", "", ""
             ])
             merge_rows.append((len(table_data) - 1, 'town'))
             for key in grand_total: grand_total[key] += t_sum[key]
 
         # 总合计 — "总合计"在乡(分场)列(0)，合并0-5
-        g_vol_ha = grand_total['vol_total'] / grand_total['area'] if grand_total['area'] > 0 else 0
         table_data.append([
-            "总合计", "", "", "", "", "", "", 
-            self._fmt(grand_total['area'], 1), "", "", "", "", "", "", "", "", 
-            self._fmt(g_vol_ha, 1), 
-            self._fmt(grand_total['vol_total'], 0), self._fmt(grand_total['trees_total'], 0), 
-            self._fmt(grand_total['out_total'], 0), self._fmt(grand_total['out_spec'], 0), self._fmt(grand_total['out_small'], 0), 
+            "总合计", "", "", "", "", "", "",
+            self._fmt(grand_total['area'], 1), "", "", "", "", "", "", "", "",
+            "",
+            self._fmt(grand_total['vol_total'], 0), self._fmt(grand_total['trees_total'], 0),
+            self._fmt(grand_total['out_total'], 0, hide_zero=True), self._fmt(grand_total['out_spec'], 0, hide_zero=True), self._fmt(grand_total['out_small'], 0, hide_zero=True),
             "", "", ""
         ])
         merge_rows.append((len(table_data) - 1, 'grand'))
@@ -725,12 +722,25 @@ class Exporter:
             species_groups = s.get('species_groups', {})
             
             if species_groups:
+                # 确定主树种：优势树种存在则用它，否则取株数最多的树种
+                main_species = (b.get('优势树种', '') or b.get('species', '')).replace(' ', '')
+                species_keys = {k.replace(' ', ''): k for k in species_groups.keys()}
+                if main_species and main_species in species_keys:
+                    main_species_key = species_keys[main_species]
+                else:
+                    main_species_key = max(
+                        species_groups.items(),
+                        key=lambda kv: kv[1].get('total_count', 0)
+                    )[0]
+
                 for sp_name, sp_data in species_groups.items():
+                    raw_name = sp_data.get('species', sp_name)
+                    is_main = (raw_name.replace(' ', '') == main_species_key.replace(' ', ''))
                     records.append({
                         'town': b.get('乡(分场)', '') or b.get('乡/分场', ''),
                         'village': b.get('村(站)', '') or b.get('村/站', ''),
-                        'species': sp_data.get('species', sp_name),
-                        'area': float(b.get('小班面积(公顷)', 0)),
+                        'species': raw_name,
+                        'area': float(b.get('小班面积(公顷)', 0)) if is_main else 0,
                         'v': sp_data.get('total_accumulation', 0),
                         'trees': sp_data.get('total_trees', 0),
                         'out': sp_data.get('total_output', 0),
@@ -773,12 +783,12 @@ class Exporter:
         def get_fmt_row(t, v, s, d_slice):
             return [
                 t, v, s,
-                self._fmt(d_slice["area"].sum(), 1),
+                self._fmt(d_slice["area"].sum(), 1, hide_zero=True),
                 self._fmt(d_slice["v"].sum(), 0),
                 self._fmt(d_slice["trees"].sum(), 0),
-                self._fmt(d_slice["out"].sum(), 0),
-                self._fmt(d_slice["out_spec"].sum(), 0),
-                self._fmt(d_slice["out_small"].sum(), 0)
+                self._fmt(d_slice["out"].sum(), 0, hide_zero=True),
+                self._fmt(d_slice["out_spec"].sum(), 0, hide_zero=True),
+                self._fmt(d_slice["out_small"].sum(), 0, hide_zero=True)
             ]
         # A. 总计部分 (总计合计 + 总计杉木等)
         table_data.append(get_fmt_row("总  计", "总  计", "合  计", df))
@@ -920,8 +930,10 @@ class Exporter:
                     spec_v, small_v = self._get_timber_split(r['output_total'], species_name)
                 
                 v_total = r.get('v_total', 0)
-                spec_r = (spec_v / v_total * 100) if v_total > 0 else 0
-                small_r = (small_v / v_total * 100) if v_total > 0 else 0
+                spec_rate = float(r.get('spec_rate', (spec_v / v_total if v_total > 0 else 0)))
+                output_rate = float(r.get('output_rate', ((spec_v + small_v) / v_total if v_total > 0 else 0)))
+                spec_r = spec_rate * 100
+                small_r = max(0.0, output_rate - spec_rate) * 100
                 
                 u_c = int(r.get('count_used', 0))
                 h_c = int(r.get('count_half', 0))
