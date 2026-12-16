@@ -61,6 +61,7 @@ config/template_dirs.json
 src/config/template_dirs.json
 data/projects/
 data/tree_calculations/
+data/session/
 
 # 设计参考图（运行时资源见 assets/）
 /卫星测绘下的山林峡谷.png

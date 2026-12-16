@@ -18,11 +18,13 @@ class SubcompManager(QWidget):
     subcomp_added = pyqtSignal(int)  # 小班添加信号
     subcomp_removed = pyqtSignal(int)  # 小班删除信号
     subcomp_selected = pyqtSignal(int)  # 小班选中信号
-    
+    save_requested = pyqtSignal()  # 保存当前录入数据到本地会话
+
     def __init__(self, app_config=None, parent=None):
         super().__init__(parent)
         self.subcomps = []  # 存储所有小班卡片
         self.app_config = app_config
+        self._sync_connections = []
         self._setup_ui()
     
     def _setup_ui(self):
@@ -48,7 +50,13 @@ class SubcompManager(QWidget):
         toolbar_layout.addWidget(self.btn_add)
         
         toolbar_layout.addStretch()
-        
+
+        self.btn_save_session = ModernButton("保存数据", color=C["blue"])
+        self.btn_save_session.setFixedHeight(36)
+        self.btn_save_session.setToolTip("保存当前录入的数据到本地，下次启动程序会自动恢复到数据录入页")
+        self.btn_save_session.clicked.connect(self.save_requested.emit)
+        toolbar_layout.addWidget(self.btn_save_session)
+
         self.btn_import_dbf = GhostButton("导入DBF")
         self.btn_import_dbf.setFixedHeight(36)
         self.btn_import_dbf.clicked.connect(self.import_dbf)
@@ -95,6 +103,11 @@ class SubcompManager(QWidget):
         # 添加到布局
         self.scroll_layout.addWidget(subcomp_card)
         self.subcomps.append(subcomp_card)
+
+        # 后续小班默认沿用第一个小班的乡、村和林龄；用户仍可单独修改。
+        if len(self.subcomps) > 1:
+            self._copy_basic_fields(self.subcomps[0], subcomp_card)
+        self._setup_basic_info_sync()
         
         self.subcomp_added.emit(subcomp_id)
         return subcomp_card
@@ -113,6 +126,9 @@ class SubcompManager(QWidget):
         # 重新编号
         for i, sc in enumerate(self.subcomps):
             sc.subcomp_id = i + 1
+
+        # 若删除了作为同步源的首个小班，则改由新的首个小班继续联动。
+        self._setup_basic_info_sync()
         
         self.subcomp_removed.emit(index)
         return True
@@ -153,7 +169,7 @@ class SubcompManager(QWidget):
         
         print(f"[DEBUG] fill_all_data: 完成, self.subcomps 有 {len(self.subcomps)} 个卡片")
         
-        # 联动同步：第一个小班的县/乡镇/村变更时，自动同步到所有其他小班
+        # 首个小班的基础字段变化时，同步到其他小班。
         self._setup_basic_info_sync()
 
     def append_all_data(self, items):
@@ -163,71 +179,114 @@ class SubcompManager(QWidget):
             card.fill_data(item)
     
     def _setup_basic_info_sync(self):
-        """设置第一个小班的县/乡镇/村联动同步"""
+        """监听第一个小班的乡、村、林龄，并同步到其他小班。"""
+        for signal, callback in self._sync_connections:
+            try:
+                signal.disconnect(callback)
+            except (TypeError, RuntimeError):
+                pass
+        self._sync_connections.clear()
+
         if len(self.subcomps) < 2:
             return
         first = self.subcomps[0]
-        if not hasattr(first, 'inputs_basic'):
+        if not hasattr(first, "inputs_basic"):
             return
-        
-        # 断开之前的连接（避免重复触发）
-        if not hasattr(self, '_sync_connections'):
-            self._sync_connections = []
-        for conn in self._sync_connections:
+
+        township = first.inputs_basic.get("乡(分场)")
+        village = first.inputs_basic.get("村(站)")
+        age = first.inputs_basic.get("林龄")
+
+        if township is not None:
+            callback = lambda _value: self._sync_basic_fields(first, include_village=True)
+            township.currentTextChanged.connect(callback)
+            self._sync_connections.append((township.currentTextChanged, callback))
+        if village is not None:
+            callback = lambda _value: self._sync_field_to_all("村(站)", first)
+            village.currentTextChanged.connect(callback)
+            self._sync_connections.append((village.currentTextChanged, callback))
+        if age is not None:
+            callback = lambda _value: self._sync_field_to_all("林龄", first)
+            age.valueChanged.connect(callback)
+            self._sync_connections.append((age.valueChanged, callback))
+
+    def _sync_basic_fields(self, source_subcomp, include_village=False):
+        """同步乡；乡发生变化时同时更新村选项并同步村值。"""
+        township_source = source_subcomp.inputs_basic.get("乡(分场)")
+        if township_source is None:
+            return
+        township_value = township_source.currentText()
+
+        for target in self.subcomps[1:]:
+            target_inputs = getattr(target, "inputs_basic", {})
+            township_target = target_inputs.get("乡(分场)")
+            village_target = target_inputs.get("村(站)")
+            if township_target is not None:
+                township_target.blockSignals(True)
+                try:
+                    township_target.setCurrentText(township_value)
+                finally:
+                    township_target.blockSignals(False)
+                # 乡的变化会刷新村列表；信号被阻断时显式刷新一次。
+                target._update_villages(township_value)
+
+            if include_village and village_target is not None:
+                village_source = source_subcomp.inputs_basic.get("村(站)")
+                if village_source is not None:
+                    self._set_widget_value(village_target, village_source.currentText())
+
+    def _copy_basic_fields(self, source_subcomp, target_subcomp):
+        """新建小班时复制乡、村和林龄初始值。"""
+        source_inputs = getattr(source_subcomp, "inputs_basic", {})
+        target_inputs = getattr(target_subcomp, "inputs_basic", {})
+        township_source = source_inputs.get("乡(分场)")
+        township_target = target_inputs.get("乡(分场)")
+        if township_source is not None and township_target is not None:
+            township_value = township_source.currentText()
+            township_target.blockSignals(True)
             try:
-                first.inputs_basic.get("县(林场)", None).currentTextChanged.disconnect(conn)
-            except (TypeError, AttributeError):
-                pass
-            try:
-                first.inputs_basic.get("乡(分场)", None).currentTextChanged.disconnect(conn)
-            except (TypeError, AttributeError):
-                pass
-        self._sync_connections.clear()
-        
-        def sync_county(_text):
-            self._sync_field_to_all("县(林场)", first)
-        
-        def sync_township(_text):
-            self._sync_field_to_all("乡(分场)", first)
-            # 乡镇变了，村也要同步
-            self._sync_field_to_all("村(站)", first)
-        
-        # 连接信号
-        county_widget = first.inputs_basic.get("县(林场)")
-        township_widget = first.inputs_basic.get("乡(分场)")
-        if county_widget:
-            county_widget.currentTextChanged.connect(sync_county)
-            self._sync_connections.append(sync_county)
-        if township_widget:
-            township_widget.currentTextChanged.connect(sync_township)
-            self._sync_connections.append(sync_township)
+                township_target.setCurrentText(township_value)
+            finally:
+                township_target.blockSignals(False)
+            target_subcomp._update_villages(township_value)
+
+        for field_key in ("村(站)", "林龄"):
+            source = source_inputs.get(field_key)
+            target = target_inputs.get(field_key)
+            if source is not None and target is not None:
+                value = source.currentText() if hasattr(source, "currentText") else source.value()
+                self._set_widget_value(target, value)
     
     def _sync_field_to_all(self, field_key, source_subcomp):
         """将源小班的指定字段同步到所有其他小班"""
         source_widget = source_subcomp.inputs_basic.get(field_key)
         if not source_widget:
             return
-        source_val = (source_widget.currentText() if hasattr(source_widget, 'currentText') 
-                      else source_widget.text() if hasattr(source_widget, 'text')
-                      else str(source_widget.value()))
+        source_val = (source_widget.currentText() if hasattr(source_widget, "currentText")
+                      else source_widget.value() if hasattr(source_widget, "value")
+                      else source_widget.text())
         
-        for i, subcomp in enumerate(self.subcomps):
-            if i == 0:
-                continue  # 跳过源小班
+        for subcomp in self.subcomps[1:]:
             target_widget = subcomp.inputs_basic.get(field_key)
             if not target_widget:
                 continue
-            # 阻断信号避免递归触发
-            target_widget.blockSignals(True)
-            if hasattr(target_widget, 'setCurrentText'):
-                idx = target_widget.findText(source_val)
-                if idx >= 0:
-                    target_widget.setCurrentIndex(idx)
-                else:
-                    target_widget.setCurrentText(source_val)
-            elif hasattr(target_widget, 'setText'):
-                target_widget.setText(source_val)
-            target_widget.blockSignals(False)
+            self._set_widget_value(target_widget, source_val)
+
+    @staticmethod
+    def _set_widget_value(widget, value):
+        """在阻断联动信号的情况下设置下拉框或数值控件。"""
+        previous_block_state = widget.blockSignals(True)
+        try:
+            if hasattr(widget, "setCurrentText"):
+                widget.setCurrentText(str(value))
+            elif hasattr(widget, "setValue"):
+                current_value = widget.value()
+                numeric_value = float(value)
+                widget.setValue(int(numeric_value) if isinstance(current_value, int) else numeric_value)
+            elif hasattr(widget, "setText"):
+                widget.setText(str(value))
+        finally:
+            widget.blockSignals(previous_block_state)
 
     def _on_data_changed(self):
         """数据变更处理"""

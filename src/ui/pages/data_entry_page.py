@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 """数据录入页 - 支持多小班录入"""
 
+import json
+import os
+from datetime import datetime
+
 from PyQt6.QtWidgets import (
     QWidget, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea,
     QFormLayout, QGroupBox, QPushButton, QHeaderView, QTableWidgetItem,
@@ -91,6 +95,7 @@ class DataEntryWidget(QWidget):
         self.subcomp_manager = SubcompManager(
             app_config=self.data_manager.app_config if self.data_manager else None
         )
+        self.subcomp_manager.save_requested.connect(self.save_session)
         main_layout.addWidget(self.subcomp_manager)
         
         main_scroll.setWidget(main_content)
@@ -242,6 +247,64 @@ class DataEntryWidget(QWidget):
         
         self.all_subcomps_data = all_data
         QMessageBox.information(self, "成功", f"已保存 {len(all_data)} 个小班的数据！")
+
+    # ─────────── 本地会话（重启后恢复） ───────────
+
+    def _session_path(self):
+        """当前录入数据的本地会话文件（放在 session 子目录，避免被历史记录列表读取）"""
+        app_config = getattr(self.data_manager, "app_config", None)
+        if app_config is not None:
+            base_dir = app_config.resolve_data_dir()
+        else:
+            from src.core.app_config import _default_base_dir
+            base_dir = os.path.join(_default_base_dir(), "data")
+        return os.path.join(base_dir, "session", "current.json")
+
+    def save_session(self):
+        """保存当前录入数据到本地，下次启动自动恢复（不写入历史记录）"""
+        all_data = self.gather_data_from_ui()
+        if not all_data:
+            QMessageBox.warning(self, "提示", "当前没有可保存的数据。")
+            return
+
+        payload = {
+            "saved_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "all_subcomps_data": all_data,
+        }
+        path = self._session_path()
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(payload, f, ensure_ascii=False, indent=2)
+        except OSError as e:
+            QMessageBox.warning(self, "保存失败", f"无法写入本地数据文件：\n{path}\n\n{e}")
+            return
+
+        self.all_subcomps_data = all_data
+        QMessageBox.information(
+            self, "已保存",
+            f"已保存 {len(all_data)} 个小班的数据。\n下次启动程序会自动恢复到数据录入页。"
+        )
+
+    def restore_session(self):
+        """启动时恢复上次保存的录入数据，返回 (是否恢复, 保存时间, 小班数)"""
+        path = self._session_path()
+        if not os.path.exists(path):
+            return False, "", 0
+
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                payload = json.load(f)
+        except (OSError, ValueError):
+            return False, "", 0
+
+        all_data = payload.get("all_subcomps_data") if isinstance(payload, dict) else None
+        if not isinstance(all_data, list) or not all_data:
+            return False, "", 0
+
+        self.fill_data(all_data)
+        self.all_subcomps_data = all_data
+        return True, str(payload.get("saved_at", "")), len(all_data)
     
     def perform_calculation(self):
         """执行计算"""

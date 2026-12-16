@@ -145,6 +145,7 @@ class MainWindow(QMainWindow):
         self._tour_auto_checked = False
         self._tour_overlay = None
         self._product_tour_active = False
+        self._restore_entry_session()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -492,6 +493,16 @@ class MainWindow(QMainWindow):
         self.project_widget.refresh()
 
     # ── 业务方法 ──
+
+    def _restore_entry_session(self):
+        """启动时恢复上次点击「保存数据」保存的录入内容"""
+        restored, saved_at, count = self.entry_widget.restore_session()
+        if not restored:
+            return
+        self.all_subcomps_data = self.entry_widget.all_subcomps_data
+        self.nav_bar.setCurrentRow(3)
+        suffix = f"（保存于 {saved_at}）" if saved_at else ""
+        self.statusBar().showMessage(f"已恢复上次保存的数据：{count} 个小班{suffix}", 10000)
 
     def save_current_data(self):
         all_data = self.entry_widget.gather_data_from_ui()
