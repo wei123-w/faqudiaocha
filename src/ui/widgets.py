@@ -437,9 +437,7 @@ class MainWindow(QMainWindow):
         self.home_widget.btn_euca.clicked.connect(lambda: self.nav_bar.setCurrentRow(9))
         self.home_widget.btn_tour.clicked.connect(self.start_product_tour)
         self.home_widget.btn_recent_all.clicked.connect(lambda: self.nav_bar.setCurrentRow(6))
-        feature_targets = (2, 3, 4, 8)
-        for card, target in zip(self.home_widget.feature_cards, feature_targets):
-            card.clicked.connect(lambda index=target: self.nav_bar.setCurrentRow(index))
+        self.home_widget.dashboard.open_history.connect(lambda: self.nav_bar.setCurrentRow(6))
         self.home_widget.recent_list.itemDoubleClicked.connect(self.load_from_recent)
 
         # 计算预览页按钮

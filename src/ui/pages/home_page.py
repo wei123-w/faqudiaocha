@@ -14,6 +14,7 @@ import os
 
 from src.ui.components.modern_widgets import GhostButton
 from src.ui.components.line_icons import LineIcon
+from src.ui.components.home_dashboard import DashboardWidget
 from src.ui.styles import C
 from src.ui.animations import count_up
 
@@ -161,56 +162,6 @@ class HomeActionCard(QPushButton):
         row.addWidget(arrow)
 
 
-class FeatureCard(QFrame):
-    """功能模块卡片：与快捷入口同款视觉，带点击信号"""
-
-    clicked = pyqtSignal()
-
-    def __init__(self, icon_name, title, desc, parent=None):
-        super().__init__(parent)
-        self.setObjectName("homeFeatureCard")
-        self.setMinimumHeight(84)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setStyleSheet(f"""
-            QFrame#homeFeatureCard {{
-                background: {C['home_card_bg']};
-                border: 1px solid {C['home_card_border']};
-                border-radius: 14px;
-            }}
-            QFrame#homeFeatureCard:hover {{
-                background: {C['home_card_hover']};
-                border: 1px solid {C['home_card_border_hover']};
-            }}
-        """)
-        self._build(icon_name, title, desc)
-
-    def mouseReleaseEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
-            self.clicked.emit()
-        super().mouseReleaseEvent(event)
-
-    def _build(self, icon_name, title, desc):
-        row = QHBoxLayout(self)
-        row.setContentsMargins(16, 12, 16, 12)
-        row.setSpacing(12)
-        row.addWidget(_make_icon_box(icon_name, False))
-
-        text_box = QVBoxLayout()
-        text_box.setSpacing(3)
-        title_label = QLabel(title)
-        title_label.setStyleSheet(f"color:{_ink()};font-size:14px;font-weight:700;background:transparent;")
-        desc_label = QLabel(desc)
-        desc_label.setStyleSheet(f"color:{_ink_sub()};font-size:11px;background:transparent;")
-        text_box.addWidget(title_label)
-        text_box.addWidget(desc_label)
-        row.addLayout(text_box, 1)
-
-        arrow = QLabel("›")
-        arrow.setStyleSheet(f"color:{C['home_arrow']};font-size:22px;font-weight:600;background:transparent;")
-        row.addWidget(arrow)
-
-
 # ═══════════════════════════════════════════════════════════
 #  Hero 照片横幅
 # ═══════════════════════════════════════════════════════════
@@ -328,6 +279,7 @@ class HomeWidget(QWidget):
         self.reports_dir = reports_dir
         self._anim_started = False
         self._stat_targets = [0, 0, 0]
+        self.dashboard = DashboardWidget(data_manager)
         self._setup_ui()
 
     # ─────────────── 构建 ───────────────
@@ -364,7 +316,7 @@ class HomeWidget(QWidget):
 
         layout.addWidget(self._build_hero())
         layout.addWidget(self._build_quick_section())
-        layout.addWidget(self._build_modules_section())
+        layout.addWidget(self.dashboard)
         layout.addWidget(self._build_recent_section())
         layout.addStretch()
 
@@ -546,29 +498,6 @@ class HomeWidget(QWidget):
         lay.addLayout(row)
         return card
 
-    def _build_modules_section(self):
-        card = self._create_section_card()
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(20, 14, 20, 16)
-        lay.setSpacing(12)
-        lay.addWidget(self._section_heading("▦", "功能模块", "多种专业功能，满足不同工作需求"))
-
-        row = QHBoxLayout()
-        row.setSpacing(12)
-        card_configs = [
-            ("template", "模板管理", "导入和管理伐区模板"),
-            ("entry", "数据录入", "录入调查数据"),
-            ("result", "计算结果", "查看计算结果"),
-            ("export", "报表导出", "导出标准报表"),
-        ]
-        self.feature_cards = []
-        for icon_name, title, desc in card_configs:
-            feature = FeatureCard(icon_name, title, desc)
-            row.addWidget(feature, 1)
-            self.feature_cards.append(feature)
-        lay.addLayout(row)
-        return card
-
     def _build_recent_section(self):
         card = self._create_section_card()
         lay = QVBoxLayout(card)
@@ -714,9 +643,15 @@ class HomeWidget(QWidget):
             self._stat_targets = [subcomp_count, record_count, report_count]
             for label, target in zip(self._stat_labels, self._stat_targets):
                 label.setText(str(target))
+            # 数据看板只读复用同一份历史记录，避免重复读取
+            self.dashboard.refresh(history)
         except Exception as e:
             print(f"刷新首页统计失败: {e}")
             self._stat_targets = [0, 0, 0]
+            try:
+                self.dashboard.refresh([])
+            except Exception:
+                pass
 
     def _play_entrance_animations(self):
         """统计数字滚动入场"""
