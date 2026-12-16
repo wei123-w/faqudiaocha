@@ -906,8 +906,8 @@ class Exporter:
             elements.append(Spacer(1, 4))
 
             # 3. 表格数据 (15 列结构，宽度对齐信息栏 18cm)
-            # 使用紧凑样式：7pt字体、横向排版，确保文字不换行
-            h_style_s = ParagraphStyle('HStyleS', parent=self.center_style, fontName='NSimSun', fontSize=7, leading=7)
+            # 使用 7pt 字体；leading 放大到 10 给两行表头留出行距
+            h_style_s = ParagraphStyle('HStyleS', parent=self.center_style, fontName='NSimSun', fontSize=7, leading=10)
             def ph(text): return Paragraph(text, h_style_s)
 
             # 表头：第1行15列，"径阶"和"检尺类型"竖排以节省空间给检尺株数
