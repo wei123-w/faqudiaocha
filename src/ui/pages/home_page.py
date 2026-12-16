@@ -530,6 +530,7 @@ class HomeWidget(QWidget):
         lay.addWidget(self.recent_empty)
 
         self.recent_list = QListWidget()
+        self.recent_list.setFixedHeight(156)
         self.recent_list.setStyleSheet(f"""
             QListWidget {{
                 background: transparent;
@@ -538,9 +539,9 @@ class HomeWidget(QWidget):
                 padding: 2px;
             }}
             QListWidget::item {{
-                padding: 10px 12px;
+                padding: 12px 14px;
                 border-radius: 10px;
-                margin: 2px 0;
+                margin: 3px 0;
                 color: {_ink()};
                 background: {C['home_list_bg']};
                 border: 1px solid transparent;
@@ -687,3 +688,12 @@ class HomeWidget(QWidget):
         has_recent = self.recent_list.count() > 0
         self.recent_empty.setVisible(not has_recent)
         self.recent_list.setVisible(has_recent)
+
+        # 高度按行数自适应（最多展示 3 行，其余滚动）
+        if has_recent:
+            self.recent_list.doItemsLayout()
+            row_height = self.recent_list.visualItemRect(self.recent_list.item(0)).height()
+            rows = min(3, self.recent_list.count())
+            self.recent_list.setFixedHeight(rows * row_height + 8)
+        else:
+            self.recent_list.setFixedHeight(156)
