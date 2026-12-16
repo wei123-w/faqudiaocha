@@ -234,7 +234,7 @@ class AboutPanel(QWidget):
         self.progress.setVisible(False)
         self.progress.setStyleSheet(f"""
             QProgressBar {{
-                background: #FFFFFF;
+                background: {C['surface']};
                 border: 1px solid {C['border']};
                 border-radius: 5px;
             }}
@@ -251,7 +251,7 @@ class AboutPanel(QWidget):
         self.txt_notes.setVisible(False)
         self.txt_notes.setStyleSheet(f"""
             QTextEdit {{
-                background: #FFFFFF;
+                background: {C['surface']};
                 border: 1px solid {C['border']};
                 border-radius: {RADIUS['input']}px;
                 color: {C['text_primary']};

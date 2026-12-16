@@ -18,10 +18,10 @@ class AIContextDialog(QDialog):
             QLabel {{ color: {C['text_primary']}; }}
             QCheckBox {{ color: {C['text_primary']}; spacing: 8px; padding: 7px 2px; }}
             QCheckBox::indicator {{ width: 18px; height: 18px; }}
-            QPlainTextEdit {{ background: white; color: {C['text_primary']}; border: 1px solid {C['border']};
+            QPlainTextEdit {{ background: {C['surface']}; color: {C['text_primary']}; border: 1px solid {C['border']};
                 border-radius: {RADIUS['panel']}px; padding: 12px; selection-background-color: {C['primary']}; }}
             QPushButton {{ min-height: 34px; padding: 4px 14px; border-radius: {RADIUS['button']}px;
-                border: 1px solid {C['border']}; background: white; color: {C['text_secondary']}; }}
+                border: 1px solid {C['border']}; background: {C['surface']}; color: {C['text_secondary']}; }}
             QPushButton:hover {{ border-color: {C['primary_light']}; background: {C['primary_bg']}; }}
         """)
         self.context_builder = context_builder
@@ -45,7 +45,7 @@ class AIContextDialog(QDialog):
         layout.addWidget(self.preview, 1)
         buttons = QDialogButtonBox()
         self.attach_button = buttons.addButton("附加到下一条问题", QDialogButtonBox.ButtonRole.AcceptRole)
-        self.attach_button.setStyleSheet(f"background: {C['primary']}; color: white; border: none; font-weight: 600;")
+        self.attach_button.setStyleSheet(f"background: {C['button_bg']}; color: white; border: none; font-weight: 600;")
         buttons.addButton("取消", QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)

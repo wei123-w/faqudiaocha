@@ -67,11 +67,11 @@ class CalculationPreviewWidget(QWidget):
                 color: {C['text_primary']};
             }}
             QHeaderView::section {{
-                background: {C['primary']};
+                background: {C['thead_top']};
                 color: white;
                 font-weight: bold;
                 padding: 10px;
-                border: 1px solid {C['primary_dark']};
+                border: 1px solid {C['thead_bottom']};
             }}
         """)
         layout.addWidget(self.table)

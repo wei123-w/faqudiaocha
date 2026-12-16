@@ -62,7 +62,7 @@ class ProjectPage(QWidget):
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
-        self.table.setStyleSheet(f"QTableWidget{{background:white;border:1px solid {C['border']};border-radius:10px;gridline-color:{C['border_light']};}} QHeaderView::section{{background:#EAF1EC;color:{C['primary']};padding:9px;border:0;border-bottom:1px solid {C['border']};font-weight:600;}}")
+        self.table.setStyleSheet(f"QTableWidget{{background:{C['surface']};border:1px solid {C['border']};border-radius:10px;gridline-color:{C['border_light']};}} QHeaderView::section{{background:{C['table_header_bg']};color:{C['primary']};padding:9px;border:0;border-bottom:1px solid {C['border']};font-weight:600;}}")
         root.addWidget(self.table, 1)
 
         actions = QHBoxLayout()
@@ -141,7 +141,7 @@ class ProjectPage(QWidget):
         dialog = QDialog(self)
         dialog.setWindowTitle("编辑调查项目" if project else "新建调查项目")
         dialog.setMinimumWidth(480)
-        dialog.setStyleSheet(f"QDialog{{background:{C['bg']};}} QLabel{{color:{C['text_primary']};}} QLineEdit,QComboBox,QPlainTextEdit{{background:white;border:1px solid {C['border']};border-radius:7px;padding:8px;}}")
+        dialog.setStyleSheet(f"QDialog{{background:{C['bg']};}} QLabel{{color:{C['text_primary']};}} QLineEdit,QComboBox,QPlainTextEdit{{background:{C['surface']};border:1px solid {C['border']};border-radius:7px;padding:8px;}}")
         form = QFormLayout(dialog)
         form.setContentsMargins(22, 20, 22, 16)
         form.setSpacing(12)

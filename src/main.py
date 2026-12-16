@@ -5,9 +5,10 @@ import sys
 import os
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtGui import QIcon
 
 from src.ui.splash import SplashWidget
+from src.ui.styles import apply_appearance
 from src.ui.widgets import MainWindow
 
 
@@ -20,9 +21,8 @@ def main():
     if os.path.exists(icon_path):
         app.setWindowIcon(QIcon(icon_path))
 
-    # 全局字体
-    font = QFont("Microsoft YaHei", 13)
-    app.setFont(font)
+    # 应用外观设置（主题、字号、背景透明度），需在创建界面之前完成
+    apply_appearance(app)
 
     # 创建主窗口（先不显示）
     window = MainWindow()

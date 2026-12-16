@@ -6,11 +6,22 @@ from PyQt6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QProgressBar
 )
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
+from PyQt6.QtGui import QFont, QColor
 
 from src.ui.styles import C, RADIUS
 from src.ui.components._helpers import _lighten, _darken
 from src.ui.components.line_icons import line_icon
+
+
+def _tint(color, strength):
+    """把强调色按 strength 比例混入当前主题的卡片底色（浅色=白，深色=深底）"""
+    base = QColor(color)
+    surface = QColor(C["surface"])
+    keep = max(0.0, min(1.0, strength))
+    r = round(base.red() * keep + surface.red() * (1 - keep))
+    g = round(base.green() * keep + surface.green() * (1 - keep))
+    b = round(base.blue() * keep + surface.blue() * (1 - keep))
+    return QColor(r, g, b).name()
 
 
 # ─── 步骤数据定义 ─────────────────────────────────────────────
@@ -20,7 +31,7 @@ STEPS = [
         "icon": "template",
         "title": "选择调查模板",
         "subtitle": "导入数据源",
-        "color": C["primary"],
+        "color": "primary",
         "desc": "从本地文件夹中选择包含 DBF 数据的调查文件夹，或导入 Excel 模板。系统会自动解析伐区小班数据和检尺数据。",
         "detail": [
             "支持杉木、松木、桉树等多种树种模板",
@@ -34,7 +45,7 @@ STEPS = [
         "icon": "entry",
         "title": "填写调查数据",
         "subtitle": "录入与编辑",
-        "color": C["blue"],
+        "color": "blue",
         "desc": "在数据录入页填写小班基础信息、标准地检尺数据和迹地更新信息。系统提供步骤向导，逐级引导你完成录入。",
         "detail": [
             "基础信息：县/乡/村、林班/小班号、树种、面积、郁闭度等",
@@ -48,7 +59,7 @@ STEPS = [
         "icon": "result",
         "title": "一键精准计算",
         "subtitle": "材积与出材",
-        "color": C["accent"],
+        "color": "accent",
         "desc": "点击「一键精准计算」按钮，系统自动根据设定的材积公式计算各径阶蓄积量、出材量和出材率。",
         "detail": [
             "采用田林县二元材积公式：V = a × D^b × H^c",
@@ -62,7 +73,7 @@ STEPS = [
         "icon": "chart",
         "title": "图表可视化分析",
         "subtitle": "结果展示",
-        "color": C["teal"],
+        "color": "teal",
         "desc": "在图表分析页查看各径阶蓄积量和出材量的对比柱状图，直观了解林分结构和材积分布情况。",
         "detail": [
             "径阶-蓄积量柱状图：一目了然看各径阶材积分布",
@@ -174,7 +185,8 @@ class StepCard(QFrame):
         self._apply_state()
 
     def _apply_state(self):
-        color = self._step["color"]
+        raw_color = self._step["color"]
+        color = C.get(raw_color, raw_color)
         is_active = self._is_active
         is_completed = self._is_completed
         if is_active:
@@ -184,9 +196,9 @@ class StepCard(QFrame):
         else:
             status_color = C["border"]
         self.status_bar.setStyleSheet(f"background: {status_color}; border-radius: 2px 0 0 2px;")
-        background = _lighten(color, 0.12) if is_active else C["surface"]
-        border = _lighten(color, 0.48) if is_active else C["border_light"]
-        hover_border = _lighten(color, 0.35) if is_active else C["border"]
+        background = _tint(color, 0.12) if is_active else C["surface"]
+        border = _tint(color, 0.48) if is_active else C["border_light"]
+        hover_border = _tint(color, 0.35) if is_active else C["border"]
         self.content_frame.setStyleSheet(f"""
             QFrame#stepContent {{
                 background: {background};
@@ -196,11 +208,11 @@ class StepCard(QFrame):
             }}
             QFrame#stepContent:hover {{ border-color: {hover_border}; }}
         """)
-        number_bg = color if is_active else C['primary_bg'] if is_completed else "#EEF2EF"
+        number_bg = color if is_active else C['primary_bg'] if is_completed else C["border_light"]
         number_fg = "white" if is_active else C['primary'] if is_completed else C['text_muted']
         self.circle.setStyleSheet(f"QFrame#stepNumber {{ background: {number_bg}; border-radius: 19px; }}")
         self.num_label.setStyleSheet(f"color: {number_fg}; border: none; background: transparent;")
-        self.icon_badge.setStyleSheet(f"QFrame#stepIconBadge {{ background: {_lighten(color, 0.18)}; border-radius: 12px; }}")
+        self.icon_badge.setStyleSheet(f"QFrame#stepIconBadge {{ background: {_tint(color, 0.18)}; border-radius: 12px; }}")
         self.icon_label.setPixmap(line_icon(self._step["icon"], color, 22).pixmap(22, 22))
         self.title_label.setStyleSheet(f"color: {C['text_primary']}; border: none; background: transparent;")
         self.subtitle_label.setStyleSheet(f"color: {color if is_active else C['text_muted']}; border: none; background: transparent;")
@@ -244,7 +256,7 @@ class OperationStepsWidget(QWidget):
         self.progress_bar.setTextVisible(False)
         self.progress_bar.setFixedHeight(8)
         self.progress_bar.setStyleSheet(f"""
-            QProgressBar {{ background: #E7ECE8; border: none; border-radius: 4px; }}
+            QProgressBar {{ background: {C['border_light']}; border: none; border-radius: 4px; }}
             QProgressBar::chunk {{ background: {C['primary_light']}; border-radius: 4px; }}
         """)
         self.progress_label = QLabel(f"第 1 步 / 共 {len(STEPS)} 步")
@@ -336,15 +348,15 @@ class OperationStepsWidget(QWidget):
     def _btn_primary_style(self):
         return f"""
             QPushButton {{
-                background: {C['primary']};
+                background: {C['button_bg']};
                 color: white;
                 border: none;
                 border-radius: 6px;
                 font-size: 12px;
                 font-weight: 500;
             }}
-            QPushButton:hover {{ background: {_darken(C['primary'], 15)}; }}
-            QPushButton:pressed {{ background: {_darken(C['primary'], 35)}; }}
+            QPushButton:hover {{ background: {_darken(C['button_bg'], 15)}; }}
+            QPushButton:pressed {{ background: {_darken(C['button_bg'], 35)}; }}
         """
 
     def _btn_secondary_style(self):

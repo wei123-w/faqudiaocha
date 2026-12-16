@@ -105,8 +105,8 @@ class ChartCard(QFrame):
         self.setFixedHeight(280)
         self.setStyleSheet(f"""
             QFrame#chartCard {{
-                background: {_CHART_SURFACE};
-                border: 1px solid {_CHART_BORDER};
+                background: {C['surface']};
+                border: 1px solid {C['border']};
                 border-radius: 8px;
             }}
         """)
@@ -116,7 +116,7 @@ class ChartCard(QFrame):
 
         lbl_title = QLabel(title)
         lbl_title.setFont(QFont("Microsoft YaHei", 13, QFont.Weight.Bold))
-        lbl_title.setStyleSheet(f"color: {_CHART_TEXT};")
+        lbl_title.setStyleSheet(f"color: {C['text_primary']};")
         layout.addWidget(lbl_title)
 
 

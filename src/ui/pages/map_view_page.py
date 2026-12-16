@@ -117,7 +117,7 @@ class MapViewPage(QWidget):
         heading = QHBoxLayout()
         title_box = QVBoxLayout()
         title = QLabel("伐区空间分布图")
-        title.setStyleSheet("font-size:20px;font-weight:700;color:#183B28")
+        title.setStyleSheet(f"font-size:20px;font-weight:700;color:{C['text_primary']}")
         subtitle = QLabel("小班空间定位 · 专题分级着色 · 质检状态查看")
         subtitle.setStyleSheet(f"font-size:11px;color:{C['text_muted']}")
         title_box.addWidget(title)

@@ -18,12 +18,17 @@ from src.ui.styles import C
 from src.ui.animations import count_up
 
 
-# ─── 配色（对齐薄荷绿原型） ─────────────────────────────────
-INK = "#164B36"          # 主文字 深林业绿
-INK_SUB = "#7E9C90"      # 次级文字
-GREEN = "#159B67"        # 主绿色
-GREEN_SOFT = "#3FC183"   # 渐变浅端
-GREEN_DEEP = "#1C9460"   # 渐变深端
+# ─── 配色（跟随当前主题） ───────────────────────────────────
+def _ink():
+    return C["home_ink"]          # 主文字
+
+
+def _ink_sub():
+    return C["home_ink_sub"]      # 次级文字
+
+
+def _green():
+    return C["home_green"]        # 主绿色
 
 
 def _action_card_qss(primary=False):
@@ -32,8 +37,8 @@ def _action_card_qss(primary=False):
         return f"""
             QPushButton#homeActionCardPrimary {{
                 background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
-                    stop:0 {GREEN_SOFT}, stop:1 {GREEN_DEEP});
-                border: 1px solid {GREEN_DEEP};
+                    stop:0 {C['home_green_soft']}, stop:1 {C['home_green_deep']});
+                border: 1px solid {C['home_green_deep']};
                 border-radius: 14px;
             }}
             QPushButton#homeActionCardPrimary:hover {{
@@ -47,16 +52,16 @@ def _action_card_qss(primary=False):
         """
     return f"""
         QPushButton#homeActionCard {{
-            background: rgba(230,246,238,235);
-            border: 1px solid rgba(150,205,175,0.55);
+            background: {C['home_card_bg']};
+            border: 1px solid {C['home_card_border']};
             border-radius: 14px;
         }}
         QPushButton#homeActionCard:hover {{
-            background: rgba(241,251,245,245);
-            border: 1px solid rgba(63,193,131,0.75);
+            background: {C['home_card_hover']};
+            border: 1px solid {C['home_card_border_hover']};
         }}
         QPushButton#homeActionCard:pressed {{
-            background: #DCEEE4;
+            background: {C['home_card_pressed']};
         }}
     """
 
@@ -68,10 +73,10 @@ def _icon_box_qss(primary=False):
             QFrame { background: rgba(255,255,255,48);
                      border: 1px solid rgba(255,255,255,80); border-radius: 12px; }
         """
-    return """
-        QFrame { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,
-                    stop:0 #FFFFFF, stop:1 #E9F8F1);
-                 border: 1px solid rgba(120,200,165,0.45); border-radius: 12px; }
+    return f"""
+        QFrame {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1,
+                    stop:0 {C['home_icon_bg1']}, stop:1 {C['home_icon_bg2']});
+                 border: 1px solid {C['home_icon_border']}; border-radius: 12px; }}
     """
 
 
@@ -82,7 +87,7 @@ def _make_icon_box(icon_name, primary):
     inner = QVBoxLayout(box)
     inner.setContentsMargins(0, 0, 0, 0)
     inner.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    inner.addWidget(LineIcon(icon_name, "#FFFFFF" if primary else GREEN, 24),
+    inner.addWidget(LineIcon(icon_name, "#FFFFFF" if primary else _green(), 24),
                     alignment=Qt.AlignmentFlag.AlignCenter)
     return box
 
@@ -135,13 +140,13 @@ class HomeActionCard(QPushButton):
         heading.setStyleSheet(
             "color:#FFFFFF;font-size:14px;font-weight:700;background:transparent;"
             if self._primary else
-            f"color:{INK};font-size:14px;font-weight:700;background:transparent;"
+            f"color:{_ink()};font-size:14px;font-weight:700;background:transparent;"
         )
         detail = QLabel(description)
         detail.setStyleSheet(
             "color:rgba(255,255,255,215);font-size:11px;background:transparent;"
             if self._primary else
-            f"color:{INK_SUB};font-size:11px;background:transparent;"
+            f"color:{_ink_sub()};font-size:11px;background:transparent;"
         )
         text_box.addWidget(heading)
         text_box.addWidget(detail)
@@ -151,7 +156,7 @@ class HomeActionCard(QPushButton):
         arrow.setStyleSheet(
             "color:rgba(255,255,255,225);font-size:22px;font-weight:600;background:transparent;"
             if self._primary else
-            "color:#8FCDB0;font-size:22px;font-weight:600;background:transparent;"
+            f"color:{C['home_arrow']};font-size:22px;font-weight:600;background:transparent;"
         )
         row.addWidget(arrow)
 
@@ -169,13 +174,13 @@ class FeatureCard(QFrame):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setStyleSheet(f"""
             QFrame#homeFeatureCard {{
-                background: rgba(230,246,238,235);
-                border: 1px solid rgba(150,205,175,0.55);
+                background: {C['home_card_bg']};
+                border: 1px solid {C['home_card_border']};
                 border-radius: 14px;
             }}
             QFrame#homeFeatureCard:hover {{
-                background: rgba(241,251,245,245);
-                border: 1px solid rgba(63,193,131,0.75);
+                background: {C['home_card_hover']};
+                border: 1px solid {C['home_card_border_hover']};
             }}
         """)
         self._build(icon_name, title, desc)
@@ -194,15 +199,15 @@ class FeatureCard(QFrame):
         text_box = QVBoxLayout()
         text_box.setSpacing(3)
         title_label = QLabel(title)
-        title_label.setStyleSheet(f"color:{INK};font-size:14px;font-weight:700;background:transparent;")
+        title_label.setStyleSheet(f"color:{_ink()};font-size:14px;font-weight:700;background:transparent;")
         desc_label = QLabel(desc)
-        desc_label.setStyleSheet(f"color:{INK_SUB};font-size:11px;background:transparent;")
+        desc_label.setStyleSheet(f"color:{_ink_sub()};font-size:11px;background:transparent;")
         text_box.addWidget(title_label)
         text_box.addWidget(desc_label)
         row.addLayout(text_box, 1)
 
         arrow = QLabel("›")
-        arrow.setStyleSheet("color:#8FCDB0;font-size:22px;font-weight:600;background:transparent;")
+        arrow.setStyleSheet(f"color:{C['home_arrow']};font-size:22px;font-weight:600;background:transparent;")
         row.addWidget(arrow)
 
 
@@ -339,13 +344,13 @@ class HomeWidget(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setStyleSheet("""
-            QScrollArea { border: none; background: transparent; }
-            QScrollArea > QWidget > QWidget { background: transparent; }
-            QScrollBar:vertical { border: none; background: rgba(214,236,225,180);
-                                   width: 6px; border-radius: 3px; }
-            QScrollBar::handle:vertical { background: #9FC5B4; border-radius: 3px; min-height: 32px; }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; border: none; }
+        scroll.setStyleSheet(f"""
+            QScrollArea {{ border: none; background: transparent; }}
+            QScrollArea > QWidget > QWidget {{ background: transparent; }}
+            QScrollBar:vertical {{ border: none; background: {C['scroll_track']};
+                                   width: 6px; border-radius: 3px; }}
+            QScrollBar::handle:vertical {{ background: {C['scroll_handle']}; border-radius: 3px; min-height: 32px; }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; border: none; }}
         """)
         scroll.viewport().setAutoFillBackground(False)
         scroll.viewport().setStyleSheet("background: transparent;")
@@ -376,17 +381,17 @@ class HomeWidget(QWidget):
         row.addStretch()
 
         dot = QLabel("●")
-        dot.setStyleSheet(f"color:{GREEN};font-size:10px;background:transparent;")
+        dot.setStyleSheet(f"color:{_green()};font-size:10px;background:transparent;")
         row.addWidget(dot)
 
         online = QLabel("系统在线")
-        online.setStyleSheet(f"color:{INK};font-size:12px;background:transparent;")
+        online.setStyleSheet(f"color:{_ink()};font-size:12px;background:transparent;")
         row.addWidget(online)
 
         row.addWidget(self._topbar_divider())
 
         self.clock_label = QLabel()
-        self.clock_label.setStyleSheet(f"color:#4C6E60;font-size:12px;background:transparent;")
+        self.clock_label.setStyleSheet(f"color:{_ink_sub()};font-size:12px;background:transparent;")
         row.addWidget(self.clock_label)
 
         self._clock_timer = QTimer(self)
@@ -398,7 +403,7 @@ class HomeWidget(QWidget):
     @staticmethod
     def _topbar_divider():
         line = QLabel("|")
-        line.setStyleSheet("color:rgba(120,160,140,110);font-size:12px;background:transparent;")
+        line.setStyleSheet(f"color:{C['home_divider']};font-size:12px;background:transparent;")
         return line
 
     def _build_hero(self):
@@ -504,7 +509,7 @@ class HomeWidget(QWidget):
         box_lay = QVBoxLayout(icon_box)
         box_lay.setContentsMargins(0, 0, 0, 0)
         box_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        box_lay.addWidget(LineIcon(icon_name, GREEN, 22), alignment=Qt.AlignmentFlag.AlignCenter)
+        box_lay.addWidget(LineIcon(icon_name, _green(), 22), alignment=Qt.AlignmentFlag.AlignCenter)
 
         box = QVBoxLayout()
         box.setSpacing(0)
@@ -578,7 +583,7 @@ class HomeWidget(QWidget):
         self.btn_recent_all.setStyleSheet(f"""
             QPushButton {{
                 background: transparent;
-                color: {GREEN};
+                color: {_green()};
                 border: 1px solid rgba(63,193,131,0.65);
                 border-radius: 16px;
                 padding: 0 14px;
@@ -607,18 +612,18 @@ class HomeWidget(QWidget):
                 padding: 10px 12px;
                 border-radius: 10px;
                 margin: 2px 0;
-                color: {INK};
-                background: rgba(232,248,240,190);
+                color: {_ink()};
+                background: {C['home_list_bg']};
                 border: 1px solid transparent;
             }}
             QListWidget::item:selected {{
-                background: rgba(199,240,220,220);
-                border: 1px solid rgba(63,193,131,0.55);
-                color: {INK};
+                background: {C['home_list_sel']};
+                border: 1px solid {C['home_list_border']};
+                color: {_ink()};
             }}
             QListWidget::item:hover {{
-                background: rgba(199,240,220,190);
-                border: 1px solid rgba(63,193,131,0.45);
+                background: {C['home_list_hover']};
+                border: 1px solid {C['home_list_border']};
             }}
         """)
         lay.addWidget(self.recent_list)
@@ -627,19 +632,19 @@ class HomeWidget(QWidget):
     def _build_empty_state(self):
         widget = QWidget()
         widget.setMinimumHeight(112)
-        widget.setStyleSheet("""
-            QWidget { background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
-                        stop:0 rgba(240,252,246,140), stop:1 rgba(226,246,236,150));
-                      border-radius: 12px; }
+        widget.setStyleSheet(f"""
+            QWidget {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
+                        stop:0 {C['home_empty_bg1']}, stop:1 {C['home_empty_bg2']});
+                      border-radius: 12px; }}
         """)
         lay = QVBoxLayout(widget)
         lay.setContentsMargins(0, 18, 0, 18)
         lay.setSpacing(8)
         lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(LineIcon("history", "#A9CFBE", 34), alignment=Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(LineIcon("history", C["home_empty_icon"], 34), alignment=Qt.AlignmentFlag.AlignCenter)
         label = QLabel("暂无最近使用记录")
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        label.setStyleSheet(f"color:{INK_SUB};font-size:12px;background:transparent;")
+        label.setStyleSheet(f"color:{_ink_sub()};font-size:12px;background:transparent;")
         lay.addWidget(label, alignment=Qt.AlignmentFlag.AlignCenter)
         return widget
 
@@ -651,12 +656,12 @@ class HomeWidget(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
         icon = QLabel(icon_text)
-        icon.setStyleSheet(f"color:{GREEN};font-size:18px;font-weight:700;background:transparent;")
+        icon.setStyleSheet(f"color:{_green()};font-size:18px;font-weight:700;background:transparent;")
         title_label = QLabel(title)
         title_label.setFont(QFont("Microsoft YaHei", 15, QFont.Weight.Bold))
-        title_label.setStyleSheet(f"color:{INK};background:transparent;")
+        title_label.setStyleSheet(f"color:{_ink()};background:transparent;")
         description_label = QLabel(description)
-        description_label.setStyleSheet(f"color:{INK_SUB};font-size:11px;background:transparent;")
+        description_label.setStyleSheet(f"color:{_ink_sub()};font-size:11px;background:transparent;")
         row.addWidget(icon)
         row.addWidget(title_label)
         row.addWidget(description_label)
@@ -668,12 +673,12 @@ class HomeWidget(QWidget):
         """首页内容分区卡片"""
         card = QFrame()
         card.setObjectName("homeSectionCard")
-        card.setStyleSheet("""
-            QFrame#homeSectionCard {
-                background: rgba(230,246,238,232);
-                border: 1px solid rgba(150,205,175,0.55);
+        card.setStyleSheet(f"""
+            QFrame#homeSectionCard {{
+                background: {C['home_section_bg']};
+                border: 1px solid {C['home_card_border']};
                 border-radius: 18px;
-            }
+            }}
         """)
         return card
 

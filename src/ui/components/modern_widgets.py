@@ -18,8 +18,17 @@ class ModernButton(QPushButton):
     """现代化按钮"""
     def __init__(self, text="", color=None, parent=None):
         super().__init__(text, parent)
-        self._base_color = color or C["primary"]
+        self._base_color = self._resolve_color(color)
         self._setup()
+
+    @staticmethod
+    def _resolve_color(color):
+        """默认与主色按钮使用统一的按钮底色，保证深色主题下白字可读"""
+        if not color:
+            return C["button_bg"]
+        if str(color).lower() == str(C["primary"]).lower():
+            return C["button_bg"]
+        return color
 
     def _setup(self):
         self.setFixedHeight(38)
@@ -52,7 +61,7 @@ class ModernButton(QPushButton):
         """
 
     def set_color(self, color):
-        self._base_color = color
+        self._base_color = self._resolve_color(color)
         self.setStyleSheet(self._get_style())
 
 
@@ -240,14 +249,14 @@ class ModernComboBox(QComboBox):
                 height: 0;
                 border-left: 5px solid transparent;
                 border-right: 5px solid transparent;
-                border-top: 6px solid #546E7A;
+                border-top: 6px solid {C['text_secondary']};
                 margin-right: 10px;
             }}
             QComboBox::down-arrow:hover {{
-                border-top-color: #1B5E20;
+                border-top-color: {C['primary_mid']};
             }}
             QComboBox::down-arrow:pressed {{
-                border-top-color: #0D3B0E;
+                border-top-color: {C['primary']};
             }}
             QComboBox QAbstractItemView {{
                 background: {C['surface']};
@@ -417,8 +426,8 @@ class DataTable(QTableWidget):
             }}
             QHeaderView::section {{
                 background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
-                    stop:0 {C['primary']},
-                    stop:1 {C['primary_dark']});
+                    stop:0 {C['thead_top']},
+                    stop:1 {C['thead_bottom']});
                 color: white;
                 border: none;
                 border-bottom: 2px solid {C['primary']};

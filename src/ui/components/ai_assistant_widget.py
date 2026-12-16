@@ -81,7 +81,7 @@ class AIAssistantWidget(QWidget):
             QScrollBar::handle:vertical {{ min-height: 28px; background: #C8D4CD; border-radius: 3px; }}
             QScrollBar::handle:vertical:hover {{ background: #9BAFA2; }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
-            QLineEdit {{ background: white; border: 1px solid {C['border']}; border-radius: 10px; padding: 10px; }}
+            QLineEdit {{ background: {C['surface']}; border: 1px solid {C['border']}; border-radius: 10px; padding: 10px; }}
             QLineEdit:focus {{ border: 1px solid {C['forest_glow']}; }}
             QPushButton {{ border-radius: 8px; padding: 7px 10px; }}
         """)
@@ -134,7 +134,7 @@ class AIAssistantWidget(QWidget):
         context_row = QHBoxLayout()
         self.context_button = QPushButton("＋ 添加上下文")
         self.context_button.setStyleSheet(
-            f"background: white; color: {C['text_secondary']}; border: 1px solid {C['border']};"
+            f"background: {C['surface']}; color: {C['text_secondary']}; border: 1px solid {C['border']};"
             "font-size: 10px; text-align: left;"
         )
         self.context_button.clicked.connect(self.configure_context)
@@ -158,7 +158,7 @@ class AIAssistantWidget(QWidget):
         self.input.setMaxLength(2000)
         self.input.returnPressed.connect(self.send_message)
         self.send_button = QPushButton("发送")
-        self.send_button.setStyleSheet(f"background: {C['primary']}; color: white; border: none; padding: 9px 14px;")
+        self.send_button.setStyleSheet(f"background: {C['button_bg']}; color: white; border: none; padding: 9px 14px;")
         self.send_button.clicked.connect(self.send_message)
         input_row.addWidget(self.retry_button)
         input_row.addWidget(self.input, 1)
@@ -300,7 +300,7 @@ class AIAssistantWidget(QWidget):
             row_layout.addStretch(1)
             row_layout.addLayout(column)
         else:
-            bubble.setStyleSheet(f"background: white; color: {C['text_primary']}; border: 1px solid {C['border_light']}; border-radius: 12px; padding: 9px 11px;")
+            bubble.setStyleSheet(f"background: {C['surface']}; color: {C['text_primary']}; border: 1px solid {C['border_light']}; border-radius: 12px; padding: 9px 11px;")
             column.addWidget(sender, 0, Qt.AlignmentFlag.AlignLeft)
             column.addWidget(bubble, 0, Qt.AlignmentFlag.AlignLeft)
             row_layout.addLayout(column)
@@ -426,10 +426,10 @@ class AIAssistantWidget(QWidget):
         dialog.setStyleSheet(f"""
             QDialog {{ background: {C['bg']}; }}
             QLabel {{ color: {C['text_primary']}; }}
-            QPlainTextEdit {{ background: white; color: {C['text_primary']}; border: 1px solid {C['border']};
+            QPlainTextEdit {{ background: {C['surface']}; color: {C['text_primary']}; border: 1px solid {C['border']};
                 border-radius: 8px; padding: 12px; selection-background-color: {C['primary']}; }}
             QPushButton {{ min-height: 34px; padding: 4px 16px; border-radius: 6px;
-                border: 1px solid {C['border']}; background: white; color: {C['text_secondary']}; }}
+                border: 1px solid {C['border']}; background: {C['surface']}; color: {C['text_secondary']}; }}
             QPushButton:hover {{ border-color: {C['primary_light']}; background: {C['primary_bg']}; }}
         """)
         layout = QVBoxLayout(dialog)
@@ -445,7 +445,7 @@ class AIAssistantWidget(QWidget):
         layout.addWidget(preview, 1)
         buttons = QDialogButtonBox()
         confirm = buttons.addButton("确认发送", QDialogButtonBox.ButtonRole.AcceptRole)
-        confirm.setStyleSheet(f"background: {C['primary']}; color: white; border: none; font-weight: 600;")
+        confirm.setStyleSheet(f"background: {C['button_bg']}; color: white; border: none; font-weight: 600;")
         buttons.addButton("取消", QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)

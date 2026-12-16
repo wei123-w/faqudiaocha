@@ -54,7 +54,7 @@ def _number_input(maximum=100000000, decimals=2, minimum=0):
     field.setDecimals(decimals)
     field.setMinimumHeight(36)
     field.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.NoButtons)
-    field.setStyleSheet(f"QDoubleSpinBox{{background:white;border:1px solid {C['border']};border-radius:7px;padding:5px 9px;color:{C['text_primary']};}} QDoubleSpinBox:focus{{border:2px solid {C['primary_light']};}}")
+    field.setStyleSheet(f"QDoubleSpinBox{{background:{C['surface']};border:1px solid {C['border']};border-radius:7px;padding:5px 9px;color:{C['text_primary']};}} QDoubleSpinBox:focus{{border:2px solid {C['primary_light']};}}")
     return field
 
 
@@ -65,7 +65,7 @@ def _setup_data_table(table, headers):
     table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
     table.setAlternatingRowColors(True)
-    table.setStyleSheet(f"QTableWidget{{background:white;border:1px solid {C['border']};border-radius:9px;gridline-color:{C['border_light']};alternate-background-color:#F6F9F7;}} QHeaderView::section{{background:#EAF1EC;color:{C['primary']};padding:8px;border:0;border-bottom:1px solid {C['border']};font-weight:600;}}")
+    table.setStyleSheet(f"QTableWidget{{background:{C['surface']};border:1px solid {C['border']};border-radius:9px;gridline-color:{C['border_light']};alternate-background-color:{C['table_alt']};}} QHeaderView::section{{background:{C['table_header_bg']};color:{C['primary']};padding:8px;border:0;border-bottom:1px solid {C['border']};font-weight:600;}}")
 
 
 def _cell(table, row, col, value):
@@ -115,7 +115,7 @@ class ColumnMapDialog(QDialog):
         self.setWindowTitle("核对导入字段")
         self.resize(780, 560)
         self.headers, self.rows, self.fields = headers, rows, fields
-        self.setStyleSheet(f"QDialog{{background:{C['bg']};}} QLabel{{color:{C['text_primary']};}} QComboBox{{background:white;border:1px solid {C['border']};border-radius:7px;padding:6px;min-height:28px;}}")
+        self.setStyleSheet(f"QDialog{{background:{C['bg']};}} QLabel{{color:{C['text_primary']};}} QComboBox{{background:{C['surface']};border:1px solid {C['border']};border-radius:7px;padding:6px;min-height:28px;}}")
         root = QVBoxLayout(self)
         root.setContentsMargins(20, 18, 20, 18)
         root.addWidget(QLabel(f"识别到 {len(rows)} 行数据。请核对列对应关系；未映射的字段会留空。"))
@@ -192,7 +192,7 @@ class ForestryCalculationPage(QWidget):
         page.addWidget(hero)
 
         self.tabs = QTabWidget()
-        self.tabs.setStyleSheet(f"QTabWidget::pane{{border:0;}} QTabBar::tab{{background:#E9EFEB;color:{C['text_secondary']};padding:10px 22px;margin-right:5px;border-radius:8px;font-size:13px;}} QTabBar::tab:selected{{background:{C['primary']};color:white;font-weight:600;}}")
+        self.tabs.setStyleSheet(f"QTabWidget::pane{{border:0;}} QTabBar::tab{{background:{C['bg']};color:{C['text_secondary']};padding:10px 22px;margin-right:5px;border-radius:8px;font-size:13px;}} QTabBar::tab:selected{{background:{C['button_bg']};color:white;font-weight:600;}}")
         self.tabs.addTab(self._build_stand_tab(), "林地株数与材积")
         self.tabs.addTab(self._build_truck_tab(), "车辆方数与吨数")
         self.tabs.addTab(self._build_history_tab(), "计算记录")
@@ -299,7 +299,7 @@ class ForestryCalculationPage(QWidget):
         self.stand_result = QLabel("录入逐木胸径和树高后计算")
         self.stand_result.setWordWrap(True)
         self.stand_result.setMinimumHeight(84)
-        self.stand_result.setStyleSheet(f"background:#F3F7F4;border-radius:10px;padding:14px;color:{C['text_primary']};font-size:13px;")
+        self.stand_result.setStyleSheet(f"background:{C['table_alt']};border-radius:10px;padding:14px;color:{C['text_primary']};font-size:13px;")
         result_layout.addWidget(self.stand_result)
         root.addWidget(result_card)
 
@@ -411,7 +411,7 @@ class ForestryCalculationPage(QWidget):
         outer.addWidget(scroll)
         intro = QLabel("每车独立录入，不依赖固定车型。可计算车厢空间方、原木实积和过磅净重；没有实测重量时可用密度参数估算。")
         intro.setWordWrap(True)
-        intro.setStyleSheet(f"color:{C['text_secondary']};background:white;border:1px solid {C['border']};border-radius:10px;padding:12px 16px;")
+        intro.setStyleSheet(f"color:{C['text_secondary']};background:{C['surface']};border:1px solid {C['border']};border-radius:10px;padding:12px 16px;")
         root.addWidget(intro)
 
         dimensions, dims_layout = _card("车辆与装载尺寸", "车厢空间方仅表示外廓容积；不能直接等同于木材实积。")
@@ -476,7 +476,7 @@ class ForestryCalculationPage(QWidget):
         self.truck_result = QLabel("填写任一类数据后计算；所有结果会注明计量口径。")
         self.truck_result.setWordWrap(True)
         self.truck_result.setMinimumHeight(70)
-        self.truck_result.setStyleSheet("background:#F3F7F4;border-radius:10px;padding:14px;font-size:13px;")
+        self.truck_result.setStyleSheet(f"background:{C['table_alt']};border-radius:10px;padding:14px;font-size:13px;")
         result_layout.addWidget(self.truck_result)
         root.addWidget(result_card)
 
@@ -541,7 +541,7 @@ class ForestryCalculationPage(QWidget):
             if col in (0, 2):
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             if diameter in (2, 4):
-                item.setBackground(QColor("#EDF6E9"))
+                item.setBackground(QColor(C["primary_bg"]))
                 item.setToolTip("幼树径阶")
             self.log_table.setItem(row, col, item)
 
@@ -633,7 +633,7 @@ class ForestryCalculationPage(QWidget):
         layout = QVBoxLayout(dialog)
         intro = QLabel("仅管理本模块的自定义树种参数，不会修改系统设置中的现有计算参数。公式形式：V = a × Dᵇ × Hᶜ；D 为厘米，H 为米，V 为立方米。")
         intro.setWordWrap(True)
-        intro.setStyleSheet(f"background:white;border:1px solid {C['border']};border-radius:9px;padding:10px;color:{C['text_secondary']};")
+        intro.setStyleSheet(f"background:{C['surface']};border:1px solid {C['border']};border-radius:9px;padding:10px;color:{C['text_secondary']};")
         layout.addWidget(intro)
         table = QTableWidget(0, 5)
         _setup_data_table(table, ["树种名称", "系数 a", "指数 b", "指数 c", "参数来源 / 备注"])

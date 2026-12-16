@@ -16,7 +16,10 @@ from PyQt6.QtCore import Qt, QSize, QRect, QTimer
 from PyQt6.QtGui import QFont, QIcon, QPainter, QColor, QPixmap, QLinearGradient, QPainterPath, QPen
 from PyQt6.QtCore import QSettings
 
-from src.ui.styles import C, RADIUS, nav_stylesheet, page_stylesheet
+from src.ui.styles import (
+    C, RADIUS, nav_stylesheet, page_stylesheet,
+    apply_appearance, bg_mask_alpha,
+)
 from src.ui.components.modern_widgets import (
     ModernButton, GhostButton, SecondaryButton, StatCard
 )
@@ -64,9 +67,11 @@ class ApplicationShell(QWidget):
             y = max(0, (scaled.height() - rect.height()) // 2)
             source_rect = QRect(x, y, rect.width(), rect.height())
             painter.drawPixmap(rect, scaled, source_rect)
-            painter.fillRect(rect, QColor(240, 252, 246, 205))
+            mask = QColor(C["app_mask"])
+            mask.setAlpha(bg_mask_alpha())
+            painter.fillRect(rect, mask)
         else:
-            painter.fillRect(rect, QColor("#EAF8F3"))
+            painter.fillRect(rect, QColor(C["bg"]))
 
 
 class SidebarBackdrop(QWidget):
@@ -82,16 +87,16 @@ class SidebarBackdrop(QWidget):
 
         w, h = self.width(), self.height()
         grad = QLinearGradient(0, 0, 0, h)
-        grad.setColorAt(0.0, QColor(242, 253, 247))
-        grad.setColorAt(0.55, QColor(229, 249, 239))
-        grad.setColorAt(1.0, QColor(210, 240, 226))
+        grad.setColorAt(0.0, QColor(C["sidebar_top"]))
+        grad.setColorAt(0.55, QColor(C["sidebar_mid"]))
+        grad.setColorAt(1.0, QColor(C["sidebar_bottom"]))
         painter.fillRect(0, 0, w, h, grad)
 
         # 底部水墨山峦层次
         layers = [
-            (QColor(178, 224, 202, 110), 0.76),
-            (QColor(148, 208, 181, 105), 0.85),
-            (QColor(118, 192, 160, 95), 0.93),
+            (QColor(*C["sidebar_mtn1"]), 0.76),
+            (QColor(*C["sidebar_mtn2"]), 0.85),
+            (QColor(*C["sidebar_mtn3"]), 0.93),
         ]
         painter.setPen(Qt.PenStyle.NoPen)
         for color, ratio in layers:
@@ -107,7 +112,7 @@ class SidebarBackdrop(QWidget):
             painter.drawPath(path)
 
         # 右侧细分隔线
-        painter.setPen(QPen(QColor(120, 190, 160, 90), 1))
+        painter.setPen(QPen(QColor(*C["sidebar_divider"]), 1))
         painter.drawLine(w - 1, 0, w - 1, h)
         painter.end()
 
@@ -115,6 +120,8 @@ class SidebarBackdrop(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        # 先应用已保存的外观设置，再构建界面
+        apply_appearance(QApplication.instance())
         self.setWindowTitle(f"伐区调查管理系统 V{APP_VERSION}")
         # 设置应用图标
         icon_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "assets", "app-icon.ico")
@@ -248,10 +255,10 @@ class MainWindow(QMainWindow):
         brand_icon = QLabel()
         brand_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         brand_icon.setFixedSize(54, 54)
-        brand_icon.setPixmap(line_icon("tree", "#2E9E68", 30).pixmap(QSize(32, 32)))
-        brand_icon.setStyleSheet("""
-            QLabel { background: rgba(255,255,255,190);
-                     border: 1px solid rgba(120,200,165,0.55); border-radius: 27px; }
+        brand_icon.setPixmap(line_icon("tree", C["brand_icon_color"], 30).pixmap(QSize(32, 32)))
+        brand_icon.setStyleSheet(f"""
+            QLabel {{ background: {C['brand_icon_bg']};
+                     border: 1px solid {C['brand_icon_border']}; border-radius: 27px; }}
         """)
         brand_row = QHBoxLayout()
         brand_row.addStretch()
@@ -259,10 +266,14 @@ class MainWindow(QMainWindow):
         brand_row.addStretch()
         brand_title = QLabel("伐区调查管理系统")
         brand_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        brand_title.setStyleSheet("color:#0F5138;font-size:15px;font-weight:700;background:transparent;")
+        brand_title.setStyleSheet(
+            f"color:{C['brand_title']};font-size:15px;font-weight:700;background:transparent;"
+        )
         brand_subtitle = QLabel("林业 · 智慧 · 高效")
         brand_subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        brand_subtitle.setStyleSheet("color:#7A9890;font-size:10px;background:transparent;")
+        brand_subtitle.setStyleSheet(
+            f"color:{C['brand_subtitle']};font-size:10px;background:transparent;"
+        )
         brand_layout.addLayout(brand_row)
         brand_layout.addWidget(brand_title)
         brand_layout.addWidget(brand_subtitle)
@@ -286,7 +297,7 @@ class MainWindow(QMainWindow):
         ]
         for text, icon_name in self._nav_items:
             item = QListWidgetItem(text)
-            item.setIcon(line_icon(icon_name, "#397D62", 18))
+            item.setIcon(line_icon(icon_name, C["nav_icon"], 18))
             item.setSizeHint(QSize(178, 42))
             item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             self.nav_bar.addItem(item)
@@ -347,9 +358,9 @@ class MainWindow(QMainWindow):
         self.statusBar().setFixedHeight(28)
         self.statusBar().setStyleSheet(f"""
             QStatusBar {{
-                background: rgba(235,250,244,225);
-                border-top: 1px solid rgba(68,160,119,0.18);
-                color: #55766B;
+                background: {C['status_bg']};
+                border-top: 1px solid {C['status_border']};
+                color: {C['status_text']};
                 font-size: 12px;
                 padding-left: 10px;
             }}
@@ -378,7 +389,7 @@ class MainWindow(QMainWindow):
 
         line = QFrame()
         line.setFixedHeight(1)
-        line.setStyleSheet("background: rgba(120,190,160,110); border: none;")
+        line.setStyleSheet(f"background: {C['motto_line']}; border: none;")
         lay.addWidget(line)
 
         motto = QLabel("守护绿水青山\n共建美好家园")
@@ -387,7 +398,7 @@ class MainWindow(QMainWindow):
         if not QFont("KaiTi").exactMatch():
             font = QFont("Microsoft YaHei", 12, QFont.Weight.Bold)
         motto.setFont(font)
-        motto.setStyleSheet("color:#1F6B4C;background:transparent;padding-top:6px;")
+        motto.setStyleSheet(f"color:{C['motto_text']};background:transparent;padding-top:6px;")
         lay.addWidget(motto)
         return box
 
@@ -397,7 +408,7 @@ class MainWindow(QMainWindow):
             item = self.nav_bar.item(i)
             if not item:
                 continue
-            color = "#FFFFFF" if i == selected_index else "#397D62"
+            color = C["nav_icon_active"] if i == selected_index else C["nav_icon"]
             item.setIcon(line_icon(icon_name, color, 18))
 
     def _build_chart_widget(self):

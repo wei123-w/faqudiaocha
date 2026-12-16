@@ -17,6 +17,7 @@ from src.ui.pages.settings_panels import (
 )
 from src.ui.pages.ai_assistant_settings import AIAssistantSettingsPanel
 from src.ui.pages.about_panel import AboutPanel
+from src.ui.pages.appearance_panel import AppearanceSettingsPanel
 
 
 class SettingsWidget(QWidget):
@@ -59,17 +60,24 @@ class SettingsWidget(QWidget):
                 margin: 2px 0;
             }}
             QListWidget::item:selected {{
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+                    stop:0 {C['nav_sel_start']}, stop:1 {C['nav_sel_end']});
+                color: {C['nav_icon_active']};
+                font-weight: 600;
+            }}
+            QListWidget::item:hover:!selected {{
                 background: {C['primary_bg']};
                 color: {C['primary']};
             }}
         """)
-        for text in ["常规设置", "计算参数", "路径与数据", "备份与维护", "AI 助手", "关于系统"]:
+        for text in ["常规设置", "外观", "计算参数", "路径与数据", "备份与维护", "AI 助手", "关于系统"]:
             item = QListWidgetItem(text)
             item.setSizeHint(QSize(160, 40))
             self.nav.addItem(item)
 
         self.stack = QStackedWidget()
         self.stack.addWidget(GeneralSettingsPanel(self.app_config))
+        self.stack.addWidget(AppearanceSettingsPanel(self.app_config))
         self.stack.addWidget(FormulaSettingsPanel(self.app_config, self.calculator))
         path_panel = PathSettingsPanel(self.app_config)
         self.stack.addWidget(path_panel)
