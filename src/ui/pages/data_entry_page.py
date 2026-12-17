@@ -82,25 +82,12 @@ class DataEntryWidget(QWidget):
         
         layout.addWidget(title_bar)
         
-        # 主内容区
-        main_scroll = QScrollArea()
-        main_scroll.setWidgetResizable(True)
-        main_scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
-        
-        main_content = QWidget()
-        main_layout = QVBoxLayout(main_content)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
-        
-        # 小班管理器
+        # 主内容区：小班管理器自带固定工具栏、快速定位与内部滚动
         self.subcomp_manager = SubcompManager(
             app_config=self.data_manager.app_config if self.data_manager else None
         )
         self.subcomp_manager.save_requested.connect(self.save_session)
-        main_layout.addWidget(self.subcomp_manager)
-        
-        main_scroll.setWidget(main_content)
-        layout.addWidget(main_scroll)
+        layout.addWidget(self.subcomp_manager, 1)
         
         # 底部操作栏
         self._build_footer(layout)

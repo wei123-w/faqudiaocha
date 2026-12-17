@@ -10,9 +10,9 @@ from src.core.updater import APP_VERSION
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QStatusBar, QLabel, QListWidgetItem,
-    QFileDialog, QMessageBox, QScrollArea, QFrame
+    QFileDialog, QMessageBox, QScrollArea, QFrame, QGraphicsOpacityEffect
 )
-from PyQt6.QtCore import Qt, QSize, QRect, QTimer
+from PyQt6.QtCore import Qt, QSize, QRect, QTimer, QPropertyAnimation, QEasingCurve
 from PyQt6.QtGui import QFont, QIcon, QPainter, QColor, QPixmap, QLinearGradient, QPainterPath, QPen
 from PyQt6.QtCore import QSettings
 
@@ -424,7 +424,7 @@ class MainWindow(QMainWindow):
 
     def _connect_signals(self):
         # 导航切换
-        self.nav_bar.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.nav_bar.currentRowChanged.connect(self._switch_page)
         self.nav_bar.currentRowChanged.connect(self._on_nav_changed)
         self.nav_bar.setCurrentRow(0)
 
@@ -477,6 +477,51 @@ class MainWindow(QMainWindow):
         }
         if action in nav_map:
             self.nav_bar.setCurrentRow(nav_map[action])
+
+    def _switch_page(self, index):
+        """切换页面并做 150ms 淡入过渡（纯视觉，不影响任何数据流）"""
+        self.stack.setCurrentIndex(index)
+        self._fade_in_page(self.stack.widget(index))
+
+    def _fade_in_page(self, page):
+        """给刚切到的页面加一次性淡入动画，结束后立刻移除特效"""
+        if page is None:
+            return
+        # 含 WebEngine 的页面跳过整页透明度过渡，避免渲染闪烁
+        try:
+            from PyQt6.QtWebEngineWidgets import QWebEngineView
+            if page.findChild(QWebEngineView) is not None:
+                return
+        except ImportError:
+            pass
+        previous = getattr(self, "_fade_page", None)
+        if previous is not None and previous is not page:
+            try:
+                previous.setGraphicsEffect(None)
+            except RuntimeError:
+                pass
+        effect = QGraphicsOpacityEffect(page)
+        page.setGraphicsEffect(effect)
+        self._fade_page = page
+        anim = QPropertyAnimation(effect, b"opacity", page)
+        anim.setDuration(150)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._fade_anim = anim
+
+        def _finish():
+            anim.stop()
+            if self._fade_page is page:
+                try:
+                    page.setGraphicsEffect(None)
+                except RuntimeError:
+                    pass
+                self._fade_page = None
+            anim.deleteLater()
+
+        anim.finished.connect(_finish)
+        anim.start()
 
     def _on_nav_changed(self, index):
         self.nav_bar.setStyleSheet(nav_stylesheet(index))

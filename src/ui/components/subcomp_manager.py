@@ -3,9 +3,9 @@
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
-    QMessageBox
+    QMessageBox, QScrollArea
 )
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont
 
 from src.ui.components.modern_widgets import ModernButton, GhostButton
@@ -25,6 +25,9 @@ class SubcompManager(QWidget):
         self.subcomps = []  # 存储所有小班卡片
         self.app_config = app_config
         self._sync_connections = []
+        self._active_index = 0
+        self._chips = []
+        self._quick_syncing = False
         self._setup_ui()
     
     def _setup_ui(self):
@@ -69,18 +72,122 @@ class SubcompManager(QWidget):
         
         layout.addWidget(toolbar)
         
-        # 小班列表容器
-        self.scroll_area = QFrame()
-        self.scroll_layout = QVBoxLayout(self.scroll_area)
+        # 小班快速定位
+        quick_bar = QFrame()
+        quick_bar.setFixedHeight(46)
+        quick_bar.setStyleSheet(f"""
+            QFrame {{
+                background: {C['surface']};
+                border-bottom: 1px solid {C['border']};
+            }}
+        """)
+        quick_row = QHBoxLayout(quick_bar)
+        quick_row.setContentsMargins(16, 0, 16, 0)
+        quick_row.setSpacing(8)
+        quick_label = QLabel("快速定位")
+        quick_label.setStyleSheet(f"color:{C['text_secondary']};font-size:11px;border:none;background:transparent;")
+        quick_row.addWidget(quick_label)
+        
+        self.quick_scroll = QScrollArea()
+        self.quick_scroll.setWidgetResizable(True)
+        self.quick_scroll.setFixedHeight(32)
+        self.quick_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.quick_scroll.setStyleSheet("QScrollArea{border:none;background:transparent;}")
+        self.quick_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.quick_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.quick_container = QWidget()
+        self.quick_container.setStyleSheet("background: transparent;")
+        self.quick_layout = QHBoxLayout(self.quick_container)
+        self.quick_layout.setContentsMargins(0, 0, 0, 0)
+        self.quick_layout.setSpacing(6)
+        self.quick_layout.addStretch()
+        self.quick_scroll.setWidget(self.quick_container)
+        quick_row.addWidget(self.quick_scroll, 1)
+        
+        layout.addWidget(quick_bar)
+        
+        # 小班列表容器（内部滚动，工具栏与快速定位保持固定）
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setStyleSheet("QScrollArea{border:none;background:transparent;}")
+        self.cards_container = QWidget()
+        self.cards_container.setStyleSheet("background: transparent;")
+        self.scroll_layout = QVBoxLayout(self.cards_container)
         self.scroll_layout.setContentsMargins(16, 16, 16, 16)
         self.scroll_layout.setSpacing(16)
+        self.scroll_layout.addStretch()
+        self.scroll_area.setWidget(self.cards_container)
         
-        layout.addWidget(self.scroll_area)
+        layout.addWidget(self.scroll_area, 1)
         
         # 默认创建3个空小班模板
         for _ in range(3):
             self.add_subcomp()
     
+    # ─────────── 小班快速定位 ───────────
+
+    def _refresh_quick_nav(self):
+        """重建顶部小班定位按钮（纯导航，不影响录入数据）"""
+        layout = getattr(self, "quick_layout", None)
+        if layout is None:
+            return
+        self._quick_syncing = True
+        try:
+            while layout.count() > 1:
+                item = layout.takeAt(0)
+                widget = item.widget()
+                if widget is not None:
+                    widget.deleteLater()
+            self._chips = []
+            for index in range(len(self.subcomps)):
+                chip = QPushButton(f"小班 #{index + 1}")
+                chip.setCheckable(True)
+                chip.setFixedHeight(26)
+                chip.setCursor(Qt.CursorShape.PointingHandCursor)
+                chip.setStyleSheet(f"""
+                    QPushButton {{
+                        background: {C['surface']};
+                        color: {C['text_secondary']};
+                        border: 1px solid {C['border']};
+                        border-radius: 6px;
+                        padding: 0 10px;
+                        font-size: 11px;
+                    }}
+                    QPushButton:hover {{
+                        border-color: {C['primary_light']};
+                        color: {C['primary']};
+                    }}
+                    QPushButton:checked {{
+                        background: {C['primary']};
+                        color: white;
+                        border-color: {C['primary']};
+                        font-weight: 600;
+                    }}
+                """)
+                chip.clicked.connect(lambda _=False, i=index: self.focus_subcomp(i))
+                layout.insertWidget(layout.count() - 1, chip)
+                self._chips.append(chip)
+        finally:
+            self._quick_syncing = False
+        self._sync_active_chip()
+    
+    def _sync_active_chip(self):
+        for index, chip in enumerate(self._chips):
+            chip.setChecked(index == self._active_index)
+    
+    def focus_subcomp(self, index):
+        """展开并滚动到指定小班卡片"""
+        if index < 0 or index >= len(self.subcomps):
+            return
+        card = self.subcomps[index]
+        card.set_collapsed(False)
+        self._active_index = index
+        self._sync_active_chip()
+        # 滚动到卡片顶部，避免长卡片只露出中段
+        bar = self.scroll_area.verticalScrollBar()
+        bar.setValue(max(0, card.y() - 12))
+
     def add_subcomp(self, subcomp_id=None):
         """添加新小班"""
         from src.ui.pages.subcomp_card import SubcompCard
@@ -101,7 +208,7 @@ class SubcompManager(QWidget):
             subcomp_card.data_changed.connect(self._on_data_changed)
         
         # 添加到布局
-        self.scroll_layout.addWidget(subcomp_card)
+        self.scroll_layout.insertWidget(self.scroll_layout.count() - 1, subcomp_card)
         self.subcomps.append(subcomp_card)
 
         # 后续小班默认沿用第一个小班的乡、村和林龄；用户仍可单独修改。
@@ -109,6 +216,7 @@ class SubcompManager(QWidget):
             self._copy_basic_fields(self.subcomps[0], subcomp_card)
         self._setup_basic_info_sync()
         
+        self._refresh_quick_nav()
         self.subcomp_added.emit(subcomp_id)
         return subcomp_card
     
@@ -130,6 +238,8 @@ class SubcompManager(QWidget):
         # 若删除了作为同步源的首个小班，则改由新的首个小班继续联动。
         self._setup_basic_info_sync()
         
+        self._active_index = min(self._active_index, len(self.subcomps) - 1)
+        self._refresh_quick_nav()
         self.subcomp_removed.emit(index)
         return True
     
@@ -160,6 +270,7 @@ class SubcompManager(QWidget):
             self.subcomps.pop(0)
         
         print(f"[DEBUG] fill_all_data: 清空后 self.subcomps 有 {len(self.subcomps)} 个卡片")
+        self._active_index = 0
         
         # 添加新数据
         for i, data in enumerate(all_subcomps_data):

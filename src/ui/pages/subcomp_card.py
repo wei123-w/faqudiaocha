@@ -47,7 +47,8 @@ class SubcompCard(QFrame):
         layout.addWidget(header)
         
         # 内容区
-        content = QWidget()
+        self._content = QWidget()
+        content = self._content
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(24, 16, 24, 16)
         content_layout.setSpacing(16)
@@ -220,11 +221,36 @@ class SubcompCard(QFrame):
         layout = QHBoxLayout(header)
         layout.setContentsMargins(16, 0, 16, 0)
         
+        # 折叠/展开
+        self._collapsed = False
+        self.btn_collapse = QPushButton("▾")
+        self.btn_collapse.setFixedSize(22, 22)
+        self.btn_collapse.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_collapse.setToolTip("折叠该小班，只保留标题行")
+        self.btn_collapse.setStyleSheet(f"""
+            QPushButton {{
+                background: transparent;
+                color: {C['text_secondary']};
+                border: none;
+                border-radius: 4px;
+                font-size: 13px;
+            }}
+            QPushButton:hover {{ background: {C['primary_bg']}; color: {C['primary']}; }}
+        """)
+        self.btn_collapse.clicked.connect(self.toggle_collapsed)
+        layout.addWidget(self.btn_collapse)
+        
         # 序号标签
         id_label = QLabel(f"小班 #{self.subcomp_id}")
         id_label.setFont(QFont("Microsoft YaHei", 12, QFont.Weight.Bold))
         id_label.setStyleSheet(f"color: {C['primary']};")
         layout.addWidget(id_label)
+        
+        # 折叠后的摘要（展开时隐藏）
+        self.lbl_summary = QLabel("")
+        self.lbl_summary.setStyleSheet(f"color: {C['text_muted']}; font-size: 11px;")
+        self.lbl_summary.setVisible(False)
+        layout.addWidget(self.lbl_summary)
         
         layout.addStretch()
         
@@ -249,6 +275,57 @@ class SubcompCard(QFrame):
         layout.addWidget(self.btn_delete)
         
         return header
+    
+    # ─────────── 折叠 / 摘要 ───────────
+    
+    def toggle_collapsed(self):
+        self.set_collapsed(not self._collapsed)
+    
+    def set_collapsed(self, collapsed):
+        """折叠时只保留标题行；表格与表单控件仍在，数据不受影响。"""
+        self._collapsed = bool(collapsed)
+        content = getattr(self, "_content", None)
+        if content is not None:
+            content.setVisible(not self._collapsed)
+        bar = getattr(self, "status_bar", None)
+        if bar is not None:
+            bar.setVisible(not self._collapsed)
+        self.btn_collapse.setText("▸" if self._collapsed else "▾")
+        self.btn_collapse.setToolTip("展开该小班" if self._collapsed else "折叠该小班，只保留标题行")
+        if self._collapsed:
+            self.lbl_summary.setText(self._summary_text())
+        self.lbl_summary.setVisible(self._collapsed)
+    
+    def _summary_text(self):
+        """折叠状态下显示的关键信息摘要（只读，不改动任何录入数据）"""
+        def value_of(key):
+            widget = self.inputs_basic.get(key)
+            if widget is None:
+                return ""
+            if hasattr(widget, "currentText"):
+                return str(widget.currentText()).strip()
+            if hasattr(widget, "text"):
+                return str(widget.text()).strip()
+            return ""
+        
+        rows = 0
+        for index in range(self.table.rowCount()):
+            item = self.table.item(index, 2)
+            if item and item.text().strip():
+                rows += 1
+        
+        parts = []
+        code = value_of("小班号")
+        if code:
+            parts.append(f"小班号 {code}")
+        forest = value_of("林班")
+        if forest:
+            parts.append(f"{forest} 林班")
+        species = value_of("优势树种")
+        if species:
+            parts.append(species)
+        parts.append(f"{rows} 条检尺")
+        return " · ".join(parts)
     
     def _build_basic_tab(self):
         """构建基础信息表单"""
@@ -477,6 +554,8 @@ class SubcompCard(QFrame):
     def _on_data_changed(self):
         """数据变更时更新状态栏"""
         self.status_bar.setText(f"小班 #{self.subcomp_id} | 已修改")
+        if getattr(self, "_collapsed", False):
+            self.lbl_summary.setText(self._summary_text())
         self.data_changed.emit()
     
     def prefill_diameter_classes(self):
