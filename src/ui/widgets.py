@@ -804,7 +804,7 @@ class MainWindow(QMainWindow):
             self.calc_widget.card_ha.lbl_value.setText("0.00")
             self.calc_widget.card_out.lbl_value.setText("0.00")
             self.calc_widget.card_rate.lbl_value.setText("0.0%")
-            self.calc_widget.table.setRowCount(0)
+            self.calc_widget.update_table([])
             return
         
         acc = summary.get('total_accumulation', 0.0)

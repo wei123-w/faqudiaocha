@@ -81,8 +81,8 @@ class CalculationPreviewWidget(QWidget):
     def update_table(self, results):
         """填充径阶计算明细表"""
         self.table.setRowCount(0)
-        self.table_empty.update_visibility()
         if not results:
+            self.table_empty.update_visibility()
             return
         self.table.setRowCount(len(results))
         for i, r in enumerate(results):
@@ -102,6 +102,9 @@ class CalculationPreviewWidget(QWidget):
                 item = self.table.item(i, j)
                 if item:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        # 行填充完成后按实际行数更新空状态，避免插画层遮住明细
+        self.table_empty.update_visibility()
 
 
 # 需要从 modern_widgets 导入 StatCard
