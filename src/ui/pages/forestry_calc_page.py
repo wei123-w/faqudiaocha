@@ -21,8 +21,9 @@ from PyQt6.QtWidgets import (
 from src.core.forestry_calculations import (
     area_to_square_meters, calculate_stand, diameter_count_volume, net_weight_tons, tree_volume, truck_space_volume
 )
-from src.ui.styles import C
+from src.ui.styles import C, RADIUS, table_stylesheet
 from src.ui.components.modern_widgets import ModernButton, GhostButton, StatCard
+from src.ui.components.toast import show_toast
 
 
 TREE_FIELDS = ["树种", "胸径(cm)", "树高(m)"]
@@ -32,7 +33,7 @@ LOG_FIELDS = ["径阶直径(cm)", "根数", "类别"]
 def _card(title, subtitle=""):
     frame = QFrame()
     frame.setObjectName("forestryCard")
-    frame.setStyleSheet(f"QFrame#forestryCard{{background:{C['card']};border:1px solid {C['border']};border-radius:14px;}}")
+    frame.setStyleSheet(f"QFrame#forestryCard{{background:{C['card']};border:1px solid {C['border']};border-radius:{RADIUS['card']}px;}}")
     layout = QVBoxLayout(frame)
     layout.setContentsMargins(18, 16, 18, 16)
     layout.setSpacing(10)
@@ -65,7 +66,9 @@ def _setup_data_table(table, headers):
     table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
     table.setAlternatingRowColors(True)
-    table.setStyleSheet(f"QTableWidget{{background:{C['surface']};border:1px solid {C['border']};border-radius:9px;gridline-color:{C['border_light']};alternate-background-color:{C['table_alt']};}} QHeaderView::section{{background:{C['table_header_bg']};color:{C['primary']};padding:8px;border:0;border-bottom:1px solid {C['border']};font-weight:600;}}")
+    table.setMouseTracking(True)
+    table.horizontalHeader().setHighlightSections(False)
+    table.setStyleSheet(table_stylesheet())
 
 
 def _cell(table, row, col, value):
@@ -850,7 +853,7 @@ class ForestryCalculationPage(QWidget):
             QMessageBox.warning(self, "删除失败", f"计算记录未能删除：{exc}")
             return
         self._load_recent()
-        QMessageBox.information(self, "删除完成", f"已删除 {len(rows)} 条计算记录。")
+        show_toast(self, f"已删除 {len(rows)} 条计算记录")
 
     def ai_summary(self):
         """给助手提供本模块最近结果，只读传递，不触发重新计算。"""
@@ -893,7 +896,7 @@ class ForestryCalculationPage(QWidget):
                 writer = csv.writer(stream)
                 writer.writerow(["类别", "项目", "数值", "单位"])
                 writer.writerows(rows)
-            QMessageBox.information(self, "导出完成", f"计算记录已导出到：\n{path}")
+            show_toast(self, f"计算记录已导出到 {path}")
         except OSError as exc:
             QMessageBox.warning(self, "导出失败", str(exc))
 

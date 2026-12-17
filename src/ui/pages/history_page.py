@@ -9,8 +9,9 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont
 
-from src.ui.components.modern_widgets import ModernButton, GhostButton, DataTable
+from src.ui.components.modern_widgets import ModernButton, GhostButton, DangerButton, DataTable
 from src.ui.styles import C, RADIUS
+from src.ui.components.empty_state import TableEmptyState
 
 
 class HistoryMgmtWidget(QWidget):
@@ -84,6 +85,9 @@ class HistoryMgmtWidget(QWidget):
         self.table.setSelectionMode(QTableWidget.SelectionMode.MultiSelection)
         self.table.itemSelectionChanged.connect(self._update_selection_state)
         layout.addWidget(self.table)
+        self.table_empty = TableEmptyState(
+            self.table, "暂无历史记录", "完成一次伐区调查并保存后，历史记录会显示在这里"
+        )
 
         # 按钮行
         btn_row = QHBoxLayout()
@@ -91,7 +95,7 @@ class HistoryMgmtWidget(QWidget):
         self.btn_edit = GhostButton("编辑选中记录")
         self.btn_details = GhostButton("查看计算详情")
         self.btn_compare = GhostButton("对比两条记录")
-        self.btn_delete = ModernButton("删除选中记录", color=C["error"])
+        self.btn_delete = DangerButton("删除选中记录")
         btn_row.addWidget(self.btn_load)
         btn_row.addWidget(self.btn_edit)
         btn_row.addWidget(self.btn_details)
@@ -151,6 +155,7 @@ class HistoryMgmtWidget(QWidget):
             self.table.setItem(row, 3, QTableWidgetItem(sub_nums))
             self.table.setItem(row, 4, QTableWidgetItem(f"{round(total_acc):,}" if total_acc else "0"))
             self.table.item(row, 0).setData(Qt.ItemDataRole.UserRole, item)
+        self.table_empty.update_visibility()
 
     def get_selected_item(self):
         items = self.get_selected_items()
@@ -201,7 +206,7 @@ class HistoryMgmtWidget(QWidget):
         detail_dialog.setStyleSheet(f"""
             QDialog {{ background: {C['bg']}; }}
             QLabel {{ color: {C['text_primary']}; }}
-            QFrame#detailCard {{ background: #FFFFFF; border: 1px solid #E1E9E3; border-radius: 12px; }}
+            QFrame#detailCard {{ background: #FFFFFF; border: 1px solid #E1E9E3; border-radius: {RADIUS['card']}px; }}
             QFrame#detailHeader {{ background: #0D3B0E; border: none; }}
             QLabel#eyebrow {{ color: #C9DCCB; font-size: 11px; }}
             QLabel#headerTitle {{ color: #FFFFFF; font-size: 22px; font-weight: 700; }}

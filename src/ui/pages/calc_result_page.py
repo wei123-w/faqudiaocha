@@ -9,7 +9,8 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 
 from src.ui.components.modern_widgets import ModernButton, DataTable, GhostButton, SecondaryButton
-from src.ui.styles import C, RADIUS
+from src.ui.styles import C, RADIUS, table_stylesheet
+from src.ui.components.empty_state import TableEmptyState
 
 
 class CalculationPreviewWidget(QWidget):
@@ -53,28 +54,20 @@ class CalculationPreviewWidget(QWidget):
         for i in range(5):
             self.table.setColumnWidth(i, 140)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        # 优化表格字体
-        self.table.setStyleSheet(f"""
-            QTableWidget {{
+        # 统一表格样式（斑马纹 + 悬停 + 固定表头）
+        self.table.setStyleSheet(table_stylesheet() + """
+            QTableWidget {
                 font-size: 13px;
-                color: {C['text_primary']};
-                background: {C['surface']};
-                border: 1px solid {C['border']};
-                border-radius: {RADIUS['panel']}px;
-            }}
-            QTableWidget::item {{
+            }
+            QTableWidget::item {
                 padding: 8px;
-                color: {C['text_primary']};
-            }}
-            QHeaderView::section {{
-                background: {C['thead_top']};
-                color: white;
-                font-weight: bold;
-                padding: 10px;
-                border: 1px solid {C['thead_bottom']};
-            }}
+            }
         """)
         layout.addWidget(self.table)
+        self.table_empty = TableEmptyState(
+            self.table, "暂无计算结果", "在「数据录入」页完成录入并点击计算后，径阶明细会显示在这里"
+        )
+        self.table_empty.update_visibility()
 
         # 底部按钮
         btn_row = QHBoxLayout()
@@ -88,6 +81,7 @@ class CalculationPreviewWidget(QWidget):
     def update_table(self, results):
         """填充径阶计算明细表"""
         self.table.setRowCount(0)
+        self.table_empty.update_visibility()
         if not results:
             return
         self.table.setRowCount(len(results))

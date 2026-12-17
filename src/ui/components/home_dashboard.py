@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
 
 from src.ui.styles import C, RADIUS
 from src.ui.components.line_icons import line_icon
+from src.ui.components.empty_state import EmptyState
 
 
 def _qc(value, alpha=255):
@@ -1009,7 +1010,7 @@ class DashCard(QFrame):
             QFrame#dashCard {{
                 background: {C['home_card_bg']};
                 border: 1px solid {C['home_card_border']};
-                border-radius: 16px;
+                border-radius: {RADIUS['card']}px;
             }}
         """)
         layout = QVBoxLayout(self)
@@ -1042,80 +1043,6 @@ class DashCard(QFrame):
 
     def add_head_widget(self, widget):
         self.head.addWidget(widget)
-
-
-class EmptyDashboard(QFrame):
-    """无历史数据时的空状态插画"""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("emptyDashboard")
-        self.setMinimumHeight(236)
-        self.setStyleSheet(f"""
-            QFrame#emptyDashboard {{
-                background: {C['home_card_bg']};
-                border: 1px dashed {C['home_card_border']};
-                border-radius: 16px;
-            }}
-        """)
-        self._phase = 0.0
-        self._anim = QVariantAnimation(self)
-        self._anim.setDuration(2600)
-        self._anim.setStartValue(0.0)
-        self._anim.setEndValue(1.0)
-        self._anim.setLoopCount(-1)
-        self._anim.setEasingCurve(QEasingCurve.Type.InOutSine)
-        self._anim.valueChanged.connect(self._on_phase)
-
-    def start_animation(self):
-        self._anim.start()
-
-    def _on_phase(self, value):
-        self._phase = float(value)
-        self.update()
-
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w, h = self.width(), self.height()
-        pulse = 0.5 + 0.5 * math.sin(self._phase * math.pi * 2)
-
-        # 插画：地面 + 树木 + 柱状草图
-        base_y = h * 0.46
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(_qc(C["home_green"], 26))
-        painter.drawEllipse(QPointF(w / 2, base_y + 30), 118, 18)
-
-        # 柱条
-        bars = [(w / 2 - 92, 26, 16), (w / 2 - 62, 46, 20), (w / 2 - 32, 36, 24)]
-        for index, (x, height, width) in enumerate(bars):
-            alpha = 60 + int(50 * (0.5 + 0.5 * math.sin(self._phase * math.pi * 2 + index)))
-            painter.setBrush(_qc(C["home_green_soft"], alpha))
-            painter.drawRoundedRect(QRectF(x, base_y - height, width, height), 4, 4)
-
-        # 树干与树冠
-        painter.setPen(QPen(_qc(C["home_green"], 200), 3, Qt.PenStyle.SolidLine,
-                            Qt.PenCapStyle.RoundCap))
-        painter.drawLine(QPointF(w / 2 + 62, base_y + 16), QPointF(w / 2 + 62, base_y - 26))
-        painter.setPen(Qt.PenStyle.NoPen)
-        radius = 24 + pulse * 3
-        gradient = QRadialGradient(QPointF(w / 2 + 62, base_y - 48), radius)
-        gradient.setColorAt(0.0, _qc(C["home_green"], 200))
-        gradient.setColorAt(1.0, _qc(C["home_green"], 40))
-        painter.setBrush(gradient)
-        painter.drawEllipse(QPointF(w / 2 + 62, base_y - 48), radius, radius * 0.92)
-
-        painter.setFont(QFont("Microsoft YaHei", 13, QFont.Weight.Bold))
-        painter.setPen(_qc(C["home_ink"]))
-        painter.drawText(QRectF(0, base_y + 58, w, 26),
-                         Qt.AlignmentFlag.AlignCenter, "暂无历史调查数据")
-        painter.setFont(QFont("Microsoft YaHei", 10))
-        painter.setPen(_qc(C["home_ink_sub"]))
-        painter.drawText(QRectF(0, base_y + 86, w, 22),
-                         Qt.AlignmentFlag.AlignCenter,
-                         "完成一次伐区调查并保存后，这里会自动生成数据看板")
-        painter.end()
 
 
 # ═══════════════════════════════════════════════════════════
@@ -1157,7 +1084,11 @@ class DashboardWidget(QWidget):
         self.chart_row.addWidget(self._build_trend_card(), 2)
         layout.addLayout(self.chart_row)
 
-        self.empty_card = EmptyDashboard()
+        self.empty_card = EmptyState(
+            "暂无历史调查数据",
+            "完成一次伐区调查并保存后，这里会自动生成数据看板",
+            236,
+        )
         layout.addWidget(self.empty_card)
 
         self._cards = list(self.kpi_cards) + [self.species_card, self.trend_card]
@@ -1205,7 +1136,7 @@ class DashboardWidget(QWidget):
                 background: {C['home_icon_bg1']};
                 color: {C['home_ink']};
                 border: 1px solid {C['home_card_border']};
-                border-radius: 13px;
+                border-radius: {RADIUS['input']}px;
                 padding: 0 10px;
                 font-size: 11px;
             }}
@@ -1217,7 +1148,7 @@ class DashboardWidget(QWidget):
                 background: {C['surface']};
                 color: {C['text_primary']};
                 border: 1px solid {C['border']};
-                border-radius: 8px;
+                border-radius: {RADIUS['card']}px;
                 padding: 4px;
                 selection-background-color: {C['primary_bg']};
             }}
@@ -1265,7 +1196,7 @@ class DashboardWidget(QWidget):
         if not has_data:
             self.empty_card.start_animation()
             return
-        self.empty_card._anim.stop()
+        self.empty_card.stop_animation()
 
         for card, item in zip(self.kpi_cards, data["kpis"]):
             card.set_data(item)

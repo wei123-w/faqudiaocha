@@ -29,7 +29,8 @@ from PyQt6.QtWebEngineWidgets import QWebEngineView
 
 from src.core.credential_store import CredentialStore, CredentialStoreError
 from src.core.data_quality import DataQualityChecker
-from src.ui.styles import C
+from src.ui.styles import C, table_stylesheet
+from src.ui.components.toast import show_toast
 
 
 _KEY_NAME = "tianditu-map-tk"
@@ -207,7 +208,7 @@ class MapViewPage(QWidget):
         self.attribute_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.attribute_table.horizontalHeader().setStretchLastSection(True)
         self.attribute_table.verticalHeader().setVisible(False)
-        self.attribute_table.setStyleSheet("QTableWidget{alternate-background-color:#f5f8f5;gridline-color:#e8eee9;border:0} QTableWidget::item:selected{background:#dcebdd;color:#173b25}")
+        self.attribute_table.setStyleSheet(table_stylesheet())
         table_layout.addWidget(self.attribute_table, 1)
         center_splitter.addWidget(table_panel)
         center_splitter.setCollapsible(1, True)
@@ -1098,7 +1099,7 @@ class MapViewPage(QWidget):
             return
         try:
             layer["gdf"].to_file(path, layer="features", driver="GPKG", index=False)
-            QMessageBox.information(self, "导出完成", f"已另存编辑后的图层：\n{path}\n原始来源文件未被覆盖。")
+            show_toast(self, f"已另存编辑后的图层 {path}")
         except Exception as exc:
             QMessageBox.critical(self, "导出失败", f"未能保存图层，内存中的编辑仍然保留。\n{exc}")
 

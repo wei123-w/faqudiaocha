@@ -18,8 +18,10 @@ from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 
 from src.ui.components.modern_widgets import (
     ModernButton, ModernComboBox, ModernSpinBox, ModernDoubleSpinBox,
-    StatCard, DataTable
+    StatCard, DataTable, GhostButton
 )
+from src.ui.components.toast import show_toast
+from src.ui.components.empty_state import TableEmptyState
 from src.ui.styles import C, RADIUS
 
 
@@ -93,6 +95,7 @@ class EucalyptusCalcWidget(QWidget):
         layout.addLayout(self._build_export_bar())
 
         layout.addStretch()
+        self.table_empty.update_visibility()
 
     def _build_import_card(self):
         card = _card_frame()
@@ -103,7 +106,7 @@ class EucalyptusCalcWidget(QWidget):
         btn_row = QHBoxLayout()
         self.btn_import = ModernButton("导入 SHP 图层", color=C["primary"])
         self.btn_import.clicked.connect(self.import_shp)
-        self.btn_clear = ModernButton("清除数据", color=C["text_muted"])
+        self.btn_clear = GhostButton("清除数据")
         self.btn_clear.clicked.connect(self.clear_data)
         btn_row.addWidget(self.btn_import)
         btn_row.addWidget(self.btn_clear)
@@ -259,6 +262,9 @@ class EucalyptusCalcWidget(QWidget):
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table.itemDoubleClicked.connect(self._show_detail)
         layout.addWidget(self.table)
+        self.table_empty = TableEmptyState(
+            self.table, "暂无桉树测算结果", "导入 SHP 图层并点击「开始专项计算」，结果会汇总到这里"
+        )
 
         # 图表
         self.figure, self.ax = plt.subplots(figsize=(9, 4.5), dpi=100)
@@ -273,9 +279,9 @@ class EucalyptusCalcWidget(QWidget):
 
     def _build_export_bar(self):
         bar = QHBoxLayout()
-        self.btn_copy = ModernButton("复制摘要", color=C["teal"])
+        self.btn_copy = GhostButton("复制摘要")
         self.btn_copy.clicked.connect(self.copy_summary)
-        self.btn_export = ModernButton("导出桉树专项报表", color=C["blue"])
+        self.btn_export = ModernButton("导出桉树专项报表")
         self.btn_export.clicked.connect(self.export_results)
         bar.addStretch()
         bar.addWidget(self.btn_copy)
@@ -308,6 +314,7 @@ class EucalyptusCalcWidget(QWidget):
             combo.addItem("自动估算")
         self.table.setRowCount(0)
         self.lbl_shown.setText("0 / 0")
+        self.table_empty.update_visibility()
         self.ax.clear()
         self.ax.set_axis_off()
         self.canvas.draw()
@@ -364,10 +371,7 @@ class EucalyptusCalcWidget(QWidget):
             self.lbl_field_hint.setStyleSheet(f"color: {C['success']}; font-size: 11px;")
 
             self._set_controls_enabled(True)
-            QMessageBox.information(
-                self, "导入成功",
-                f"已读取 {len(self.gdf)} 个小班，检测到 {len(fields)} 个属性字段。\n{hint}"
-            )
+            show_toast(self, f"已读取 {len(self.gdf)} 个小班，检测到 {len(fields)} 个属性字段")
         except Exception as e:
             self.gdf = None
             self.gdf_source_path = ""
@@ -470,10 +474,10 @@ class EucalyptusCalcWidget(QWidget):
             self._update_chart()
             self._save_history(euc_type)
 
-            msg = f"已完成 {len(self.results)} 个小班的桉树专项计算。"
+            msg = f"已完成 {len(self.results)} 个小班的桉树专项计算"
             if invalid:
-                msg += f"\n跳过 {invalid} 条无效几何 / 数据。"
-            QMessageBox.information(self, "计算完成", msg)
+                msg += f" · 跳过 {invalid} 条无效几何 / 数据"
+            show_toast(self, msg)
 
         except Exception as e:
             QMessageBox.critical(self, "计算错误", f"处理过程中出错: {str(e)}")
@@ -525,6 +529,7 @@ class EucalyptusCalcWidget(QWidget):
                 item.setData(Qt.ItemDataRole.UserRole, res)
                 self.table.setItem(row, col, item)
         self.table.setSortingEnabled(True)
+        self.table_empty.update_visibility()
         self._filter_rows(self.search_input.text())
 
     def _filter_rows(self, text):
@@ -718,7 +723,7 @@ class EucalyptusCalcWidget(QWidget):
             f"平均出材率：{s['avg_rate']:.1f} %"
         )
         QApplication.clipboard().setText(text)
-        QMessageBox.information(self, "复制成功", "汇总结果已复制到剪贴板。")
+        show_toast(self, "汇总结果已复制到剪贴板")
 
     def export_results(self):
         if not self.results:
@@ -755,11 +760,11 @@ class EucalyptusCalcWidget(QWidget):
             with pd.ExcelWriter(path, engine="openpyxl") as writer:
                 summary_df.to_excel(writer, sheet_name="汇总", index=False)
                 detail_df.to_excel(writer, sheet_name="明细", index=False)
-            QMessageBox.information(self, "导出成功", f"汇总与明细已保存至:\n{path}")
+            show_toast(self, f"汇总与明细已保存至 {path}")
         except Exception as e:
             # 引擎不可用时回退到单表导出
             try:
                 detail_df.to_excel(path, index=False)
-                QMessageBox.information(self, "导出成功", f"明细数据已保存至:\n{path}")
+                show_toast(self, f"明细数据已保存至 {path}")
             except Exception as e2:
                 QMessageBox.critical(self, "导出失败", f"{str(e)}\n{str(e2)}")

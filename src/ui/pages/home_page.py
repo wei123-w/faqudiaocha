@@ -15,7 +15,7 @@ import os
 from src.ui.components.modern_widgets import GhostButton
 from src.ui.components.line_icons import LineIcon
 from src.ui.components.home_dashboard import DashboardWidget
-from src.ui.styles import C
+from src.ui.styles import C, RADIUS, apply_card_shadow
 from src.ui.animations import count_up
 
 
@@ -40,7 +40,7 @@ def _action_card_qss(primary=False):
                 background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
                     stop:0 {C['home_green_soft']}, stop:1 {C['home_green_deep']});
                 border: 1px solid {C['home_green_deep']};
-                border-radius: 14px;
+                border-radius: {RADIUS['card']}px;
             }}
             QPushButton#homeActionCardPrimary:hover {{
                 background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
@@ -55,7 +55,7 @@ def _action_card_qss(primary=False):
         QPushButton#homeActionCard {{
             background: {C['home_card_bg']};
             border: 1px solid {C['home_card_border']};
-            border-radius: 14px;
+            border-radius: {RADIUS['card']}px;
         }}
         QPushButton#homeActionCard:hover {{
             background: {C['home_card_hover']};
@@ -70,14 +70,14 @@ def _action_card_qss(primary=False):
 def _icon_box_qss(primary=False):
     """卡片左侧图标底座样式"""
     if primary:
-        return """
-            QFrame { background: rgba(255,255,255,48);
-                     border: 1px solid rgba(255,255,255,80); border-radius: 12px; }
+        return f"""
+            QFrame {{ background: rgba(255,255,255,48);
+                     border: 1px solid rgba(255,255,255,80); border-radius: {RADIUS['card']}px; }}
         """
     return f"""
         QFrame {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1,
                     stop:0 {C['home_icon_bg1']}, stop:1 {C['home_icon_bg2']});
-                 border: 1px solid {C['home_icon_border']}; border-radius: 12px; }}
+                 border: 1px solid {C['home_icon_border']}; border-radius: {RADIUS['card']}px; }}
     """
 
 
@@ -439,12 +439,12 @@ class HomeWidget(QWidget):
         """玻璃质感统计小卡片：图标 + 数值 + 说明"""
         tile = QFrame()
         tile.setObjectName("heroStatTile")
-        tile.setStyleSheet("""
-            QFrame#heroStatTile {
+        tile.setStyleSheet(f"""
+            QFrame#heroStatTile {{
                 background: rgba(255,255,255,150);
                 border: 1px solid rgba(255,255,255,220);
-                border-radius: 14px;
-            }
+                border-radius: {RADIUS['card']}px;
+            }}
         """)
         tile.setFixedWidth(188)
         row = QHBoxLayout(tile)
@@ -453,10 +453,10 @@ class HomeWidget(QWidget):
 
         icon_box = QFrame()
         icon_box.setFixedSize(40, 40)
-        icon_box.setStyleSheet("""
-            QFrame { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,
+        icon_box.setStyleSheet(f"""
+            QFrame {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1,
                         stop:0 #FFFFFF, stop:1 #DDF3E7);
-                     border: 1px solid rgba(120,200,165,0.45); border-radius: 11px; }
+                     border: 1px solid rgba(120,200,165,0.45); border-radius: {RADIUS['card']}px; }}
         """)
         box_lay = QVBoxLayout(icon_box)
         box_lay.setContentsMargins(0, 0, 0, 0)
@@ -540,7 +540,7 @@ class HomeWidget(QWidget):
             }}
             QListWidget::item {{
                 padding: 12px 14px;
-                border-radius: 10px;
+                border-radius: {RADIUS['card']}px;
                 margin: 3px 0;
                 color: {_ink()};
                 background: {C['home_list_bg']};
@@ -565,7 +565,7 @@ class HomeWidget(QWidget):
         widget.setStyleSheet(f"""
             QWidget {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
                         stop:0 {C['home_empty_bg1']}, stop:1 {C['home_empty_bg2']});
-                      border-radius: 12px; }}
+                      border-radius: {RADIUS['card']}px; }}
         """)
         lay = QVBoxLayout(widget)
         lay.setContentsMargins(0, 18, 0, 18)
@@ -607,9 +607,10 @@ class HomeWidget(QWidget):
             QFrame#homeSectionCard {{
                 background: {C['home_section_bg']};
                 border: 1px solid {C['home_card_border']};
-                border-radius: 18px;
+                border-radius: {RADIUS['card']}px;
             }}
         """)
+        apply_card_shadow(card)
         return card
 
     # ─────────────── 数据刷新 ───────────────

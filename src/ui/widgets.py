@@ -24,6 +24,7 @@ from src.ui.components.modern_widgets import (
     ModernButton, GhostButton, SecondaryButton, StatCard
 )
 from src.ui.components.line_icons import line_icon
+from src.ui.components.toast import show_toast
 from src.ui.components.ai_assistant_widget import AIAssistantWidget
 from src.ui.components.product_tour import ProductTourOverlay
 
@@ -537,7 +538,7 @@ class MainWindow(QMainWindow):
             summaries=self.all_subcomps_summary,
             calculation=self._calculation_metadata(),
         )
-        QMessageBox.information(self, "保存成功", f"已保存 {len(all_data)} 个小班的数据！")
+        show_toast(self, f"已保存 {len(all_data)} 个小班的数据")
         self.home_widget.refresh_recent()
         self.home_widget.refresh_stats()
         self.history_widget.refresh_history()
@@ -647,7 +648,7 @@ class MainWindow(QMainWindow):
         self.update_chart(self.current_results, self.current_summary)
 
         self.nav_bar.setCurrentRow(3)
-        QMessageBox.information(self, "加载成功", f"调查数据已加载，共 {len(all_data)} 个小班。")
+        show_toast(self, f"调查数据已加载，共 {len(all_data)} 个小班")
 
     def on_calculation_requested(self, all_data):
         """从数据录入页触发的计算请求"""
@@ -724,12 +725,11 @@ class MainWindow(QMainWindow):
         self.nav_bar.setCurrentRow(4)
         self.statusBar().showMessage(f"计算成功！共 {len(all_results)} 个小班")
         
-        QMessageBox.information(
-            self, 
-            "计算完成", 
-            f"已成功计算 {len(all_results)} 个小班！\n\n"
-            f"总计蓄积: {sum(s['total_accumulation'] for s in all_summaries.values()):.2f} m³\n"
-            f"总出材量: {sum(s['total_output'] for s in all_summaries.values()):.2f} m³"
+        total_acc = sum(s['total_accumulation'] for s in all_summaries.values())
+        total_out = sum(s['total_output'] for s in all_summaries.values())
+        show_toast(
+            self,
+            f"已计算 {len(all_results)} 个小班 · 蓄积 {total_acc:.2f} m³ · 出材 {total_out:.2f} m³",
         )
 
     def _calculation_metadata(self):
@@ -848,10 +848,7 @@ class MainWindow(QMainWindow):
                 for f in exported_files:
                     os.startfile(f)
             else:
-                QMessageBox.information(
-                    self, "导出成功",
-                    f"已成功导出 {len(exported_files)} 个报表至:\n{dest_dir}"
-                )
+                show_toast(self, f"已成功导出 {len(exported_files)} 个报表至 {dest_dir}")
                 # 只在目录存在时打开
                 if os.path.exists(dest_dir):
                     os.startfile(dest_dir)

@@ -9,7 +9,8 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 
-from src.ui.components.modern_widgets import ModernButton, GhostButton
+from src.ui.components.modern_widgets import ModernButton, GhostButton, DangerButton
+from src.ui.components.toast import show_toast
 from src.ui.styles import C, RADIUS
 
 
@@ -143,22 +144,8 @@ class TemplateMgmtWidget(QWidget):
         self.btn_open = GhostButton("打开选中模板")
         self.btn_open.clicked.connect(self.open_template)
 
-        self.btn_remove = GhostButton("移除选中")
+        self.btn_remove = DangerButton("移除选中")
         self.btn_remove.clicked.connect(self.remove_directory)
-        self.btn_remove.setStyleSheet(f"""
-            QPushButton {{
-                border-radius: 8px;
-                border: 1px solid {C['error']};
-                color: {C['error']};
-                background: transparent;
-                font-size: 13px;
-                padding: 8px 16px;
-            }}
-            QPushButton:hover {{
-                background: #FFEBEE;
-                border-color: {C['error']};
-            }}
-        """)
 
         btn_row.addWidget(self.btn_add)
         btn_row.addWidget(self.btn_open)
@@ -266,7 +253,7 @@ class TemplateMgmtWidget(QWidget):
         self._template_dirs.append(dir_path)
         if self._save_dirs():
             self.refresh_templates()
-            QMessageBox.information(self, "已保存", f"模板文件夹已添加到列表并保存：\n{dir_path}")
+            show_toast(self, f"模板文件夹已添加到列表并保存：{dir_path}")
 
     def remove_directory(self):
         """从列表中移除选中的模板目录"""
@@ -322,6 +309,6 @@ class TemplateMgmtWidget(QWidget):
             main_win = self.window()
             main_win.apply_history_item({'all_subcomps_data': data, 'results': [], 'summary': {}})
             main_win.nav_bar.setCurrentRow(3)  # 跳转到「数据录入」
-            QMessageBox.information(self, "成功", f"已成功加载 {len(data)} 个小班的数据！")
+            show_toast(main_win, f"已成功加载 {len(data)} 个小班的数据")
         else:
             QMessageBox.warning(self, "错误", "数据解析失败，请检查 DBF 文件格式。")

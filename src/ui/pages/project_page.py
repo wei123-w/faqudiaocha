@@ -12,8 +12,9 @@ from PyQt6.QtWidgets import (
 )
 
 from src.core.project_manager import ProjectManager
-from src.ui.styles import C
-from src.ui.components.modern_widgets import ModernButton, GhostButton
+from src.ui.styles import C, RADIUS, table_stylesheet
+from src.ui.components.modern_widgets import ModernButton, GhostButton, DangerButton
+from src.ui.components.empty_state import TableEmptyState
 
 
 class ProjectPage(QWidget):
@@ -41,7 +42,7 @@ class ProjectPage(QWidget):
         header.addStretch()
         self.add_button = ModernButton("＋ 新建项目")
         self.edit_button = GhostButton("编辑项目")
-        self.delete_button = GhostButton("删除项目")
+        self.delete_button = DangerButton("删除项目")
         header.addWidget(self.add_button)
         header.addWidget(self.edit_button)
         header.addWidget(self.delete_button)
@@ -49,7 +50,7 @@ class ProjectPage(QWidget):
 
         self.stats = QLabel()
         self.stats.setMinimumHeight(46)
-        self.stats.setStyleSheet(f"background:{C['card']}; border:1px solid {C['border']}; border-radius:10px; padding:10px 14px; color:{C['text_primary']};")
+        self.stats.setStyleSheet(f"background:{C['card']}; border:1px solid {C['border']}; border-radius:{RADIUS['card']}px; padding:10px 14px; color:{C['text_primary']};")
         root.addWidget(self.stats)
 
         self.table = QTableWidget(0, 10)
@@ -62,8 +63,13 @@ class ProjectPage(QWidget):
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
-        self.table.setStyleSheet(f"QTableWidget{{background:{C['surface']};border:1px solid {C['border']};border-radius:10px;gridline-color:{C['border_light']};}} QHeaderView::section{{background:{C['table_header_bg']};color:{C['primary']};padding:9px;border:0;border-bottom:1px solid {C['border']};font-weight:600;}}")
+        self.table.setMouseTracking(True)
+        self.table.horizontalHeader().setHighlightSections(False)
+        self.table.setStyleSheet(table_stylesheet())
         root.addWidget(self.table, 1)
+        self.table_empty = TableEmptyState(
+            self.table, "暂无调查项目", "点击右上角「新建项目」，把调查批次归档并按年度跟踪进度"
+        )
 
         actions = QHBoxLayout()
         self.link_button = ModernButton("关联历史批次")
@@ -104,6 +110,7 @@ class ProjectPage(QWidget):
                     cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.table.setItem(row, col, cell)
         self.stats.setText("项目档案　{} 个　　 待录入 {} 批　　 待计算 {} 批　　 待质检 {} 批　　 待导出 {} 批　　 已导出 {} 批".format(len(projects), stage_total["待录入"], stage_total["待计算"], stage_total["待质检"], stage_total["待导出"], stage_total["已导出"]))
+        self.table_empty.update_visibility()
         self._show_selected()
 
     @staticmethod

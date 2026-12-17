@@ -10,8 +10,10 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QFont
 
 from src.ui.components.modern_widgets import (
-    ModernButton, ModernLineEdit, ModernComboBox, ModernDoubleSpinBox, GhostButton
+    ModernButton, ModernLineEdit, ModernComboBox, ModernDoubleSpinBox, GhostButton,
+    DangerButton
 )
+from src.ui.components.toast import show_toast
 from src.ui.styles import C, RADIUS
 from src.core.updater import APP_VERSION
 
@@ -120,7 +122,7 @@ class GeneralSettingsPanel(QWidget):
 
         btn_row = QHBoxLayout()
         self.btn_save = ModernButton("保存常规设置", color=C["primary"])
-        self.btn_restore = ModernButton("恢复默认", color=C["blue"])
+        self.btn_restore = GhostButton("恢复默认")
         self.btn_save.clicked.connect(self.save_values)
         self.btn_restore.clicked.connect(self.restore_defaults)
         btn_row.addWidget(self.btn_save)
@@ -165,7 +167,7 @@ class GeneralSettingsPanel(QWidget):
         if not self.app_config.save():
             QMessageBox.critical(self, "保存失败", "无法写入配置文件")
             return
-        QMessageBox.information(self, "保存成功", "常规设置已保存")
+        show_toast(self, "常规设置已保存")
 
     def restore_defaults(self):
         defaults = self.app_config.default_settings()["general"]
@@ -175,7 +177,7 @@ class GeneralSettingsPanel(QWidget):
             return
         self.app_config.save()
         self.load_values()
-        QMessageBox.information(self, "恢复成功", "常规设置已恢复默认")
+        show_toast(self, "常规设置已恢复默认")
 
 
 class FormulaSettingsPanel(QWidget):
@@ -230,10 +232,11 @@ class FormulaSettingsPanel(QWidget):
             output_table.setHorizontalHeaderLabels(['径阶', '比例'])
             output_table.horizontalHeader().setStretchLastSection(True)
             output_table.setMinimumHeight(120)
+            output_table.setAlternatingRowColors(True)
             card_layout.addWidget(output_table)
 
             output_btn_row = QHBoxLayout()
-            btn_add_output = ModernButton('添加径阶行', color=C['blue'])
+            btn_add_output = GhostButton('添加径阶行')
             btn_add_output.setFixedHeight(30)
             btn_add_output.clicked.connect(lambda _=False, t=output_table: self._add_rate_row(t))
             output_btn_row.addWidget(btn_add_output)
@@ -250,11 +253,12 @@ class FormulaSettingsPanel(QWidget):
             spec_table.setHorizontalHeaderLabels(['径阶', '比例'])
             spec_table.horizontalHeader().setStretchLastSection(True)
             spec_table.setMinimumHeight(120)
+            spec_table.setAlternatingRowColors(True)
             card_layout.addWidget(spec_table)
             card_layout.addWidget(QLabel('小材率按“总出材率－规格材率”计算；两项比例均以该径阶蓄积量为基数。'))
 
             spec_btn_row = QHBoxLayout()
-            btn_add_spec = ModernButton('添加径阶行', color=C['blue'])
+            btn_add_spec = GhostButton('添加径阶行')
             btn_add_spec.setFixedHeight(30)
             btn_add_spec.clicked.connect(lambda _=False, t=spec_table: self._add_rate_row(t))
             spec_btn_row.addWidget(btn_add_spec)
@@ -275,7 +279,7 @@ class FormulaSettingsPanel(QWidget):
 
         btn_row = QHBoxLayout()
         self.btn_save = ModernButton('保存计算参数', color=C['primary'])
-        self.btn_restore = ModernButton('恢复全部默认', color=C['blue'])
+        self.btn_restore = GhostButton('恢复全部默认')
         self.btn_save.clicked.connect(self.save_values)
         self.btn_restore.clicked.connect(self.restore_defaults)
         btn_row.addWidget(self.btn_save)
@@ -349,13 +353,13 @@ class FormulaSettingsPanel(QWidget):
             QMessageBox.warning(self, "校验失败", "计算参数格式不正确")
             return
         self.calculator.reload_formulas()
-        QMessageBox.information(self, "保存成功", "计算参数已保存并立即生效")
+        show_toast(self, "计算参数已保存并立即生效")
 
     def restore_defaults(self):
         self.app_config.restore_default_formulas()
         self.calculator.reload_formulas()
         self.load_values()
-        QMessageBox.information(self, "恢复成功", "计算参数已恢复默认")
+        show_toast(self, "计算参数已恢复默认")
 
 
 def _rate_sort_key(value):
@@ -407,7 +411,7 @@ class PathSettingsPanel(QWidget):
             row = QHBoxLayout()
             row.addWidget(QLabel(f"<b>{label}</b>"))
             row.addWidget(self.path_inputs[key], 1)
-            choose = ModernButton("选择目录", color=C["blue"])
+            choose = ModernButton("选择目录")
             choose.setFixedHeight(34)
             choose.clicked.connect(lambda _=False, k=key: self._choose_path(k))
             row.addWidget(choose)
@@ -473,7 +477,7 @@ class PathSettingsPanel(QWidget):
             QMessageBox.critical(self, "保存失败", "无法写入配置文件")
             return
         self.load_values()
-        QMessageBox.information(self, "保存成功", "路径设置已保存并同步到当前程序")
+        show_toast(self, "路径设置已保存并同步到当前程序")
 
 
 
@@ -499,10 +503,10 @@ class MaintenanceSettingsPanel(QWidget):
         card_layout.addWidget(_panel_title("数据维护"))
 
         self.btn_backup = ModernButton("立即备份历史数据", color=C["primary"])
-        self.btn_restore = ModernButton("从备份恢复", color=C["blue"])
-        self.btn_clear = ModernButton("清理全部历史", color=C["error"])
-        self.btn_recreate = ModernButton("重新生成默认模板", color=C["teal"])
-        self.btn_restore_settings = ModernButton("恢复全部默认设置", color=C["warning"])
+        self.btn_restore = GhostButton("从备份恢复")
+        self.btn_clear = DangerButton("清理全部历史")
+        self.btn_recreate = GhostButton("重新生成默认模板")
+        self.btn_restore_settings = GhostButton("恢复全部默认设置")
 
         self.btn_backup.clicked.connect(self._backup)
         self.btn_restore.clicked.connect(self._restore)
@@ -532,7 +536,7 @@ class MaintenanceSettingsPanel(QWidget):
         if not path:
             return
         if self.app_config.backup_history_to_zip(path):
-            QMessageBox.information(self, "备份成功", f"备份已保存至:\n{path}")
+            show_toast(self, f"备份已保存至 {path}")
         else:
             QMessageBox.critical(self, "备份失败", "无法写入备份文件")
 
@@ -550,7 +554,7 @@ class MaintenanceSettingsPanel(QWidget):
         if reply != QMessageBox.StandardButton.Yes:
             return
         if self.app_config.restore_history_from_zip(path):
-            QMessageBox.information(self, "恢复成功", "历史数据已恢复")
+            show_toast(self, "历史数据已恢复")
         else:
             QMessageBox.critical(self, "恢复失败", "备份文件无效或包含不安全路径")
 
@@ -563,11 +567,11 @@ class MaintenanceSettingsPanel(QWidget):
         if reply != QMessageBox.StandardButton.Yes:
             return
         count = self.app_config.clear_history()
-        QMessageBox.information(self, "清理完成", f"已删除 {count} 条历史记录")
+        show_toast(self, f"已删除 {count} 条历史记录")
 
     def _recreate_templates(self):
         self.data_manager.create_default_templates()
-        QMessageBox.information(self, "模板已生成", "缺失的默认 Excel 模板已补全")
+        show_toast(self, "缺失的默认 Excel 模板已补全")
 
     def _restore_settings(self):
         reply = QMessageBox.question(
@@ -579,4 +583,4 @@ class MaintenanceSettingsPanel(QWidget):
             return
         self.app_config.restore_default_settings()
         self.app_config.restore_default_formulas()
-        QMessageBox.information(self, "恢复完成", "设置已恢复默认")
+        show_toast(self, "设置已恢复默认")

@@ -264,7 +264,7 @@ class AboutPanel(QWidget):
         btn_row = QHBoxLayout()
         btn_row.setSpacing(10)
         self.btn_check = ModernButton("检查更新", color=C["primary"])
-        self.btn_download = ModernButton("下载并安装", color=C["blue"])
+        self.btn_download = ModernButton("下载并安装")
         self.btn_release_page = GhostButton("打开发布页")
         self.btn_download.setVisible(False)
         self.btn_check.clicked.connect(self.check_updates)

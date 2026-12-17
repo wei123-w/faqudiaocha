@@ -51,7 +51,7 @@ class SubcompManager(QWidget):
         
         toolbar_layout.addStretch()
 
-        self.btn_save_session = ModernButton("保存数据", color=C["blue"])
+        self.btn_save_session = ModernButton("保存数据")
         self.btn_save_session.setFixedHeight(36)
         self.btn_save_session.setToolTip("保存当前录入的数据到本地，下次启动程序会自动恢复到数据录入页")
         self.btn_save_session.clicked.connect(self.save_requested.emit)

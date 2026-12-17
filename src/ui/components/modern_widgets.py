@@ -86,28 +86,8 @@ class AccentButton(QPushButton):
         """)
 
 
-class SecondaryButton(QPushButton):
-    def __init__(self, text="", parent=None):
-        super().__init__(text, parent)
-        self.setFixedHeight(38)
-        self.setFont(QFont("Microsoft YaHei", 12, QFont.Weight.Medium))
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {C['blue']};
-                color: white;
-                border: none;
-                border-radius: {RADIUS['button']}px;
-                padding: 0 18px;
-                font-size: 12px;
-                font-weight: 500;
-            }}
-            QPushButton:hover {{ background-color: {_darken(C['blue'], 15)}; }}
-            QPushButton:pressed {{ background-color: {_darken(C['blue'], 35)}; }}
-        """)
-
-
 class GhostButton(QPushButton):
+    """次操作按钮：主题绿描边"""
     def __init__(self, text="", parent=None):
         super().__init__(text, parent)
         self.setFixedHeight(38)
@@ -127,9 +107,55 @@ class GhostButton(QPushButton):
                 background-color: {C['primary_bg']};
             }}
             QPushButton:pressed {{
-                background-color: rgba(27,94,32,0.15);
+                background-color: {C['table_sel']};
+            }}
+            QPushButton:disabled {{
+                color: {C['text_muted']};
+                border-color: {C['border']};
+                background-color: transparent;
             }}
         """)
+
+
+class SecondaryButton(GhostButton):
+    """次操作按钮（描边） — 与 GhostButton 保持同一层级样式"""
+
+
+class DangerButton(QPushButton):
+    """危险操作按钮：红色描边"""
+    def __init__(self, text="", parent=None):
+        super().__init__(text, parent)
+        self.setFixedHeight(38)
+        self.setFont(QFont("Microsoft YaHei", 12, QFont.Weight.Medium))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setStyleSheet(self._get_style())
+
+    @staticmethod
+    def _get_style():
+        c = QColor(C["error"])
+        hover = f"rgba({c.red()},{c.green()},{c.blue()},0.08)"
+        pressed = f"rgba({c.red()},{c.green()},{c.blue()},0.16)"
+        return f"""
+            QPushButton {{
+                background-color: transparent;
+                color: {C['error']};
+                border: 1.5px solid {C['error']};
+                border-radius: {RADIUS['button']}px;
+                padding: 0 18px;
+                font-size: 12px;
+                font-weight: 500;
+            }}
+            QPushButton:hover {{
+                background-color: {hover};
+            }}
+            QPushButton:pressed {{
+                background-color: {pressed};
+            }}
+            QPushButton:disabled {{
+                color: {C['text_muted']};
+                border-color: {C['border']};
+            }}
+        """
 
 
 class StatCard(QFrame):
@@ -390,7 +416,7 @@ class NoWrapHeaderView(QHeaderView):
         self.style().drawControl(QStyle.ControlElement.CE_Header, opt, painter, self)
         # 用单行方式手动绘制文字，居中
         if text:
-            painter.setPen(QColor("white"))
+            painter.setPen(QColor(C["text_secondary"]))
             painter.drawText(
                 rect.adjusted(6, 0, -6, 0),
                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignHCenter | Qt.TextFlag.TextSingleLine,
@@ -400,46 +426,13 @@ class NoWrapHeaderView(QHeaderView):
 
 
 class DataTable(QTableWidget):
-    """美化数据表格"""
+    """美化数据表格（统一斑马纹 / 悬停高亮 / 固定表头）"""
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setStyleSheet(f"""
+        from src.ui.styles import table_stylesheet
+        self.setStyleSheet(table_stylesheet() + f"""
             QTableWidget {{
-                background: {C['surface']};
-                border: 1px solid {C['border_light']};
-                border-radius: {RADIUS['panel']}px;
-                gridline-color: {C['border_light']};
-                selection-background-color: {C['primary_bg']};
-                selection-color: {C['primary']};
                 font-size: 12px;
-            }}
-            QTableWidget::item {{
-                padding: 6px 10px;
-                border: none;
-            }}
-            QTableWidget::item:selected {{
-                background: {C['primary_bg']};
-                color: {C['primary']};
-            }}
-            QTableWidget::item:hover {{
-                background: rgba(27,94,32,0.04);
-            }}
-            QHeaderView::section {{
-                background: qlineargradient(x1:0,y1:0,x2:0,y2:1,
-                    stop:0 {C['thead_top']},
-                    stop:1 {C['thead_bottom']});
-                color: white;
-                border: none;
-                border-bottom: 2px solid {C['primary']};
-                padding: 8px 10px;
-                font-size: 12px;
-                font-weight: 600;
-            }}
-            QHeaderView::section:first {{
-                border-top-left-radius: {RADIUS['panel']}px;
-            }}
-            QHeaderView::section:last {{
-                border-top-right-radius: {RADIUS['panel']}px;
             }}
             QScrollBar:vertical {{
                 border: none;
@@ -458,10 +451,12 @@ class DataTable(QTableWidget):
             }}
         """)
         self.setAlternatingRowColors(True)
+        self.setMouseTracking(True)
         self.verticalHeader().setVisible(False)
         # 替换默认表头为不换行表头
         self.setHorizontalHeader(NoWrapHeaderView(Qt.Orientation.Horizontal, self))
         self.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.horizontalHeader().setHighlightSections(False)
         self.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.setEditTriggers(QTableWidget.EditTrigger.DoubleClicked | QTableWidget.EditTrigger.EditKeyPressed)
 

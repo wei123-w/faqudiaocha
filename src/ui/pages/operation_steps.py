@@ -203,7 +203,7 @@ class StepCard(QFrame):
             QFrame#stepContent {{
                 background: {background};
                 border: 1px solid {border};
-                border-radius: 12px;
+                border-radius: {RADIUS['card']}px;
                 border-left: none;
             }}
             QFrame#stepContent:hover {{ border-color: {hover_border}; }}
@@ -212,7 +212,7 @@ class StepCard(QFrame):
         number_fg = "white" if is_active else C['primary'] if is_completed else C['text_muted']
         self.circle.setStyleSheet(f"QFrame#stepNumber {{ background: {number_bg}; border-radius: 19px; }}")
         self.num_label.setStyleSheet(f"color: {number_fg}; border: none; background: transparent;")
-        self.icon_badge.setStyleSheet(f"QFrame#stepIconBadge {{ background: {_tint(color, 0.18)}; border-radius: 12px; }}")
+        self.icon_badge.setStyleSheet(f"QFrame#stepIconBadge {{ background: {_tint(color, 0.18)}; border-radius: {RADIUS['card']}px; }}")
         self.icon_label.setPixmap(line_icon(self._step["icon"], color, 22).pixmap(22, 22))
         self.title_label.setStyleSheet(f"color: {C['text_primary']}; border: none; background: transparent;")
         self.subtitle_label.setStyleSheet(f"color: {color if is_active else C['text_muted']}; border: none; background: transparent;")
@@ -362,15 +362,15 @@ class OperationStepsWidget(QWidget):
     def _btn_secondary_style(self):
         return f"""
             QPushButton {{
-                background: {C['blue']};
-                color: white;
-                border: none;
+                background: transparent;
+                color: {C['primary']};
+                border: 1.5px solid {C['primary']};
                 border-radius: 6px;
                 font-size: 12px;
                 font-weight: 500;
             }}
-            QPushButton:hover {{ background: {_darken(C['blue'], 15)}; }}
-            QPushButton:pressed {{ background: {_darken(C['blue'], 35)}; }}
+            QPushButton:hover {{ background: {C['primary_bg']}; }}
+            QPushButton:pressed {{ background: {C['table_sel']}; }}
         """
 
     def _update_bottom_bar(self):

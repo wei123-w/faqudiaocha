@@ -20,3 +20,23 @@ def _darken(hex_color, amount=30):
     c.setGreen(max(0, c.green() - amount))
     c.setBlue(max(0, c.blue() - amount))
     return c.name()
+
+
+def _qc(value, alpha=None):
+    """把主题色令牌（hex / rgba(...) / tuple / QColor）转为 QColor"""
+    if isinstance(value, QColor):
+        color = QColor(value)
+    elif isinstance(value, tuple):
+        color = QColor(*value)
+    elif isinstance(value, str) and value.strip().lower().startswith("rgba"):
+        body = value[value.find("(") + 1:value.rfind(")")]
+        parts = [p.strip() for p in body.split(",")]
+        color = QColor(int(float(parts[0])), int(float(parts[1])), int(float(parts[2])))
+        if len(parts) > 3:
+            color.setAlphaF(max(0.0, min(1.0, float(parts[3]))))
+    else:
+        color = QColor(value)
+    if alpha is not None:
+        color.setAlpha(alpha)
+    return color
+

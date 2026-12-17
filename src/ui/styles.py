@@ -62,9 +62,11 @@ LIGHT_THEME = {
     "border_light":     "#ECEFF1",
 
     # 表格
-    "table_alt":          "#F7F9F8",
+    "table_alt":          "#F2F7F4",
     "table_header_bg":    "#EDF3EF",
     "table_grid":         "#E8EDEA",
+    "table_hover":        "rgba(46,125,50,0.07)",
+    "table_sel":          "#E8F5E9",
     "selection_fg":       "#0A2E0B",
 
     # 状态色
@@ -174,9 +176,11 @@ DARK_THEME = {
     "border":           "#2B3F34",
     "border_light":     "#223229",
 
-    "table_alt":          "#132119",
+    "table_alt":          "#19291F",
     "table_header_bg":    "#1E3128",
     "table_grid":         "#22362B",
+    "table_hover":        "rgba(111,211,162,0.10)",
+    "table_sel":          "#1D3A2C",
     "selection_fg":       "#E6F2EC",
 
     "success":          "#4CC38A",
@@ -486,10 +490,21 @@ def page_stylesheet():
             background: {C['surface']};
             alternate-background-color: {C['table_alt']};
             border: 1px solid {C['border']};
-            border-radius: {RADIUS['panel']}px;
+            border-radius: {RADIUS['card']}px;
             gridline-color: {C['table_grid']};
-            selection-background-color: {C['primary_bg']};
+            selection-background-color: {C['table_sel']};
             selection-color: {C['selection_fg']};
+        }}
+        QTableWidget::item {{
+            padding: 4px 8px;
+            border: none;
+        }}
+        QTableWidget::item:hover {{
+            background: {C['table_hover']};
+        }}
+        QTableWidget::item:selected {{
+            background: {C['table_sel']};
+            color: {C['selection_fg']};
         }}
         QHeaderView::section {{
             background: {C['table_header_bg']};
@@ -529,6 +544,64 @@ def page_stylesheet():
             height: 0px;
         }}
     """
+
+
+def table_stylesheet(radius=None):
+    """统一表格样式：斑马纹、悬停高亮、固定表头、卡片圆角"""
+    radius = RADIUS["card"] if radius is None else radius
+    return f"""
+        QTableWidget {{
+            background: {C['surface']};
+            alternate-background-color: {C['table_alt']};
+            border: 1px solid {C['border']};
+            border-radius: {radius}px;
+            gridline-color: {C['table_grid']};
+            selection-background-color: {C['table_sel']};
+            selection-color: {C['selection_fg']};
+        }}
+        QTableWidget::item {{
+            padding: 4px 8px;
+            border: none;
+        }}
+        QTableWidget::item:hover {{
+            background: {C['table_hover']};
+        }}
+        QTableWidget::item:selected {{
+            background: {C['table_sel']};
+            color: {C['selection_fg']};
+        }}
+        QHeaderView {{
+            background: transparent;
+            border: none;
+        }}
+        QHeaderView::section {{
+            background: {C['table_header_bg']};
+            color: {C['text_secondary']};
+            border: none;
+            border-bottom: 1px solid {C['border']};
+            padding: 8px 6px;
+            font-weight: 600;
+        }}
+        QHeaderView::section:first {{
+            border-top-left-radius: {radius}px;
+        }}
+        QHeaderView::section:last {{
+            border-top-right-radius: {radius}px;
+        }}
+    """
+
+
+def apply_card_shadow(widget, blur=14, offset=2, alpha=20):
+    """给卡片加上轻柔投影（已有特效的控件跳过）"""
+    from PyQt6.QtWidgets import QGraphicsDropShadowEffect
+    if widget is None or widget.graphicsEffect() is not None:
+        return None
+    effect = QGraphicsDropShadowEffect(widget)
+    effect.setBlurRadius(blur)
+    effect.setOffset(0, offset)
+    effect.setColor(QColor(0, 0, 0, alpha))
+    widget.setGraphicsEffect(effect)
+    return effect
 
 
 def tab_stylesheet():

@@ -14,6 +14,7 @@ from src.ui.styles import (
     load_appearance, save_appearance,
 )
 from src.ui.components.modern_widgets import ModernButton, GhostButton
+from src.ui.components.toast import show_toast
 
 
 def _card():
@@ -159,7 +160,7 @@ class _ThemeCard(QFrame):
             QFrame#themeCard {{
                 background: {background};
                 border: {width}px solid {border};
-                border-radius: 12px;
+                border-radius: {RADIUS['card']}px;
             }}
         """)
 
@@ -185,7 +186,7 @@ class _SizeButton(QPushButton):
                 background: {C['surface']};
                 color: {C['text_secondary']};
                 border: 1px solid {C['border']};
-                border-radius: 10px;
+                border-radius: {RADIUS['card']}px;
                 padding: 0 16px;
             }}
             QPushButton:hover {{
@@ -402,7 +403,7 @@ class AppearanceSettingsPanel(QWidget):
         except Exception as exc:
             QMessageBox.warning(self, "保存失败", f"外观设置保存失败：{exc}")
             return
-        QMessageBox.information(self, "外观设置", "外观设置已保存，重启软件后生效。")
+        show_toast(self, "外观设置已保存，重启软件后生效", duration=3200)
 
     # ─────────── 数据加载 ───────────
 

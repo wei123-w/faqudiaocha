@@ -19,6 +19,7 @@ from src.ui.components.modern_widgets import (
     GhostButton
 )
 from src.ui.components.subcomp_manager import SubcompManager
+from src.ui.components.toast import show_toast
 from src.ui.styles import C, RADIUS
 
 
@@ -119,7 +120,7 @@ class DataEntryWidget(QWidget):
         footer_layout.setSpacing(12)
         
         self.btn_clear = GhostButton("清空所有")
-        self.btn_save = ModernButton("保存数据", color=C["blue"])
+        self.btn_save = ModernButton("保存数据")
         self.btn_calc = ModernButton("一键精准计算", color=C["accent"])
         
         self.btn_clear.clicked.connect(self.clear_all)
@@ -158,7 +159,7 @@ class DataEntryWidget(QWidget):
             if result:
                 # result 是多小班列表，使用 fill_all_data 一次性填充所有小班
                 self.subcomp_manager.fill_all_data(result)
-                QMessageBox.information(self, "导入成功", f"成功导入 {len(result)} 个小班数据！")
+                show_toast(self, f"成功导入 {len(result)} 个小班数据")
             else:
                 QMessageBox.warning(self, "导入失败", "未能从DBF文件中读取到有效数据。")
         except Exception as e:
@@ -181,7 +182,7 @@ class DataEntryWidget(QWidget):
             if result:
                 # Excel 导入为单个小班，替换现有数据
                 self.subcomp_manager.fill_all_data([result])
-                QMessageBox.information(self, "导入成功", "Excel数据导入成功！")
+                show_toast(self, "Excel 数据导入成功")
             else:
                 QMessageBox.warning(self, "导入失败", "未能从Excel文件中读取到有效数据。")
         except Exception as e:
@@ -223,10 +224,13 @@ class DataEntryWidget(QWidget):
             if reply != QMessageBox.StandardButton.Yes:
                 return
         if not unique:
-            QMessageBox.information(self, "无需导入", "没有可追加的新小班，当前录入内容未改变。")
+            show_toast(self, "没有可追加的新小班，当前录入内容未改变", "info")
             return
         self.subcomp_manager.append_all_data(unique)
-        QMessageBox.information(self, "导入完成", f"已追加 {len(unique)} 个小班。" + (f"跳过重复项 {duplicate_count} 个。" if duplicate_count else ""))
+        show_toast(
+            self,
+            f"已追加 {len(unique)} 个小班" + (f"，跳过重复项 {duplicate_count} 个" if duplicate_count else ""),
+        )
 
     def check_data_quality(self):
         """打开只读质检报告，不改写当前录入数据。"""
@@ -246,7 +250,7 @@ class DataEntryWidget(QWidget):
             return
         
         self.all_subcomps_data = all_data
-        QMessageBox.information(self, "成功", f"已保存 {len(all_data)} 个小班的数据！")
+        show_toast(self, f"已保存 {len(all_data)} 个小班的数据")
 
     # ─────────── 本地会话（重启后恢复） ───────────
 
@@ -281,10 +285,7 @@ class DataEntryWidget(QWidget):
             return
 
         self.all_subcomps_data = all_data
-        QMessageBox.information(
-            self, "已保存",
-            f"已保存 {len(all_data)} 个小班的数据。\n下次启动程序会自动恢复到数据录入页。"
-        )
+        show_toast(self, f"已保存 {len(all_data)} 个小班的数据 · 下次启动自动恢复")
 
     def restore_session(self):
         """启动时恢复上次保存的录入数据，返回 (是否恢复, 保存时间, 小班数)"""

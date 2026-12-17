@@ -9,6 +9,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 
 from src.ui.components.modern_widgets import ModernButton, GhostButton, SecondaryButton
+from src.ui.components.toast import show_toast
 from src.ui.styles import C, RADIUS
 
 
@@ -138,4 +139,4 @@ class ExportWidget(QWidget):
             else:
                 self.exporter.set_output_dir(dir_path)
             self.lbl_path.setText(self.exporter.output_dir)
-            QMessageBox.information(self, "路径已更改", f"报表导出路径已设置为:\n{self.exporter.output_dir}")
+            show_toast(self, f"报表导出路径已设置为 {self.exporter.output_dir}")
