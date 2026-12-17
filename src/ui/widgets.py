@@ -25,6 +25,7 @@ from src.ui.components.modern_widgets import (
 )
 from src.ui.components.line_icons import line_icon
 from src.ui.components.toast import show_toast
+from src.ui.components.message_dialog import install_styled_dialogs
 from src.ui.components.ai_assistant_widget import AIAssistantWidget
 from src.ui.components.product_tour import ProductTourOverlay
 
@@ -123,6 +124,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         # 先应用已保存的外观设置，再构建界面
         apply_appearance(QApplication.instance())
+        # 提示框统一使用主题化样式（只影响外观，调用方式与返回值不变）
+        install_styled_dialogs()
         self.setWindowTitle(f"伐区调查管理系统 V{APP_VERSION}")
         # 设置应用图标
         icon_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "assets", "app-icon.ico")
