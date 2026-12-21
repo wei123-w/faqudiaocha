@@ -906,11 +906,15 @@ class MainWindow(QMainWindow):
             exported_files = []
             selected = [self.export_widget.list_reports.item(i)
                         for i in range(self.export_widget.list_reports.count())]
+            selected += [self.export_widget.list_extra_reports.item(i)
+                         for i in range(self.export_widget.list_extra_reports.count())]
             for item in selected:
                 if item.checkState() == Qt.CheckState.Checked:
                     name = item.text()
                     fp = ""
-                    if "登记簿" in name:
+                    if "简易伐区调查设计表" in name:
+                        fp = self.exporter.generate_excel_simple_design(subcomp_list)
+                    elif "登记簿" in name:
                         fp = self.exporter.generate_pdf_registration(subcomp_list)
                     elif "按树种" in name:
                         fp = self.exporter.generate_pdf_summary_by_species(subcomp_list)

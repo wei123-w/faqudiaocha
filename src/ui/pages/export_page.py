@@ -62,29 +62,39 @@ class ExportWidget(QWidget):
             item.setCheckState(Qt.CheckState.Checked)
             self.list_reports.addItem(item)
 
-        self.list_reports.setStyleSheet(f"""
-            QListWidget {{
-                background: {C['bg']};
-                border: 1px solid {C['border']};
-                border-radius: {RADIUS['panel']}px;
-                font-size: 12px;
-                padding: 4px;
-            }}
-            QListWidget::item {{
-                padding: 10px 12px;
-                border-radius: 4px;
-                margin: 2px 0;
-            }}
-            QListWidget::item:selected {{
-                background: {C['primary_bg']};
-                color: {C['primary']};
-            }}
-            QListWidget::item:hover {{
-                background: rgba(27,94,32,0.06);
-            }}
-        """)
+        self.list_reports.setStyleSheet(self._list_style())
         select_layout.addWidget(self.list_reports)
         layout.addWidget(select_card)
+
+        # 扩展报表（每小班一张，独立列表，不与标准报表混排）
+        extra_card = QFrame()
+        extra_card.setStyleSheet(f"""
+            QFrame {{
+                background: {C['card']};
+                border: 1px solid {C['border_light']};
+                border-radius: {RADIUS['card']}px;
+            }}
+        """)
+        extra_layout = QVBoxLayout(extra_card)
+        extra_layout.setContentsMargins(20, 16, 20, 16)
+        extra_layout.setSpacing(12)
+
+        lbl_extra = QLabel("其他报表（一个小班一张表）")
+        lbl_extra.setFont(QFont("Microsoft YaHei", 13, QFont.Weight.Bold))
+        lbl_extra.setStyleSheet(f"color: {C['text_primary']};")
+        extra_layout.addWidget(lbl_extra)
+
+        self.list_extra_reports = QListWidget()
+        self.list_extra_reports.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
+        for r in ["《简易伐区调查设计表》"]:
+            item = QListWidgetItem(r)
+            item.setCheckState(Qt.CheckState.Checked)
+            self.list_extra_reports.addItem(item)
+
+        self.list_extra_reports.setStyleSheet(self._list_style())
+        self.list_extra_reports.setFixedHeight(54)
+        extra_layout.addWidget(self.list_extra_reports)
+        layout.addWidget(extra_card)
 
         # 保存路径
         path_card = QFrame()
@@ -121,6 +131,29 @@ class ExportWidget(QWidget):
         layout.addLayout(btn_row)
 
         layout.addStretch()
+
+    def _list_style(self):
+        return f"""
+            QListWidget {{
+                background: {C['bg']};
+                border: 1px solid {C['border']};
+                border-radius: {RADIUS['panel']}px;
+                font-size: 12px;
+                padding: 4px;
+            }}
+            QListWidget::item {{
+                padding: 10px 12px;
+                border-radius: 4px;
+                margin: 2px 0;
+            }}
+            QListWidget::item:selected {{
+                background: {C['primary_bg']};
+                color: {C['primary']};
+            }}
+            QListWidget::item:hover {{
+                background: rgba(27,94,32,0.06);
+            }}
+        """
 
     def change_export_path(self):
         dir_path = QFileDialog.getExistingDirectory(self, "选择报表保存文件夹", self.exporter.output_dir)

@@ -7,6 +7,10 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.units import cm
 import os
 import pandas as pd
+from openpyxl import Workbook
+from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
+from openpyxl.worksheet.properties import PageSetupProperties
+from openpyxl.worksheet.page import PageMargins
 
 # ── 注册字体 ──
 # 新宋体 (NSimSun) — 用于中文文本
@@ -1024,6 +1028,281 @@ class Exporter:
                 elements.append(PageBreak())
 
         doc.build(elements, onFirstPage=self._draw_footer, onLaterPages=self._draw_footer)
+        return file_path
+
+    # ═════════════════════ 简易伐区调查设计表（一个小班一张表） ═════════════════════
+    @staticmethod
+    def _trim_num(val, decimals=2):
+        """数字转文本：整数不带小数位，其余去掉末尾多余的 0"""
+        try:
+            f = float(val)
+        except (TypeError, ValueError):
+            return "" if val in (None, "") else str(val)
+        if abs(f - round(f)) < 1e-9:
+            return str(int(round(f)))
+        s = f"{f:.{decimals}f}"
+        if "." in s:
+            s = s.rstrip("0").rstrip(".")
+        return s
+
+    @staticmethod
+    def _sv(val):
+        """空值/0 视为未填写"""
+        if val is None or val == "":
+            return ""
+        try:
+            if float(val) == 0:
+                return ""
+        except (TypeError, ValueError):
+            pass
+        return str(val)
+
+    def _simple_design_values(self, item, job_subcomp):
+        """从录入数据 + 汇总表整理简易伐区调查设计表所需的数值"""
+        data = item.get('data', {}) or {}
+        b = data.get('basic_info', {}) or {}
+        s = item.get('summary') or {}
+        u = data.get('update_info', {}) or {}
+        results = item.get('results') or []
+        groups = s.get('species_groups') or {}
+
+        try:
+            area = float(b.get('小班面积(公顷)', 0) or 0)
+        except (TypeError, ValueError):
+            area = 0.0
+
+        # 平均胸径 / 平均高 / 伐区株数 / 出材量：优先取汇总表的树种分组
+        total_trees = 0.0
+        avg_d = 0.0
+        avg_h = 0.0
+        spec = 0.0
+        small = 0.0
+        if groups:
+            wsum = 0.0
+            for g in groups.values():
+                w = float(g.get('total_trees') or 0) or float(g.get('total_count') or 0)
+                wsum += w
+                avg_d += float(g.get('avg_d') or 0) * w
+                avg_h += float(g.get('avg_h') or 0) * w
+                total_trees += float(g.get('total_trees') or 0)
+                spec += float(g.get('total_spec') or 0)
+                small += float(g.get('total_small') or 0)
+            if wsum:
+                avg_d /= wsum
+                avg_h /= wsum
+
+        if not total_trees:
+            total_count = sum(
+                int(float(r.get('count_used', 0) or 0)) + int(float(r.get('count_half', 0) or 0))
+                + int(float(r.get('count_fuel', 0) or 0))
+                for r in results
+            )
+            plot_area = float(b.get('plot_area', 600) or 600)
+            if plot_area > 0 and area > 0:
+                total_trees = round(total_count * (10000.0 / plot_area) * area)
+
+        if not groups:
+            valid = [r for r in results if float(r.get('avg_d') or 0) > 0]
+            if valid:
+                avg_d = sum(float(r.get('avg_d') or 0) for r in valid) / len(valid)
+                avg_h = sum(float(r.get('avg_h') or 0) for r in valid) / len(valid)
+            spec = float(s.get('total_spec') or 0)
+            small = float(s.get('total_small') or 0)
+
+        if spec == 0 and small == 0 and s.get('total_output'):
+            spec, small = self._get_timber_split(s['total_output'], b.get('优势树种', '') or '杉木')
+
+        accum = float(s.get('total_accumulation') or 0)
+        vol_ha = float(s.get('vol_per_ha') or 0)
+        out_total = spec + small
+        rate = (out_total / accum * 100.0) if accum > 0 else 0.0
+        trees_ha = (total_trees / area) if area > 0 else 0.0
+
+        area_txt = self._trim_num(area) + "hm2" if area > 0 else ""
+        update_area = area_txt  # 更新面积 = 采伐面积 = 小班面积
+
+        return {
+            'county': self._sv(b.get('县(林场)', b.get('县/林场', ''))),
+            'town': self._sv(b.get('乡(分场)', b.get('乡/分场', ''))),
+            'village': self._sv(b.get('村(站)', b.get('村/站', ''))),
+            'linban': self._sv(b.get('林班', '')),
+            'job_subcomp': job_subcomp,
+            'age': self._sv(b.get('林龄', '')),
+            'ybd': self._trim_num(b.get('郁闭度', 0)),
+            'origin': self._sv(b.get('起源', '')),
+            'species': self._sv(b.get('优势树种', '')),
+            'avg_d': self._trim_num(avg_d, 1),
+            'avg_h': self._trim_num(avg_h, 1),
+            'vol_ha': self._trim_num(vol_ha, 1),
+            'trees_ha': self._trim_num(trees_ha, 0),
+            'accum': self._trim_num(accum, 0),
+            'trees': self._trim_num(total_trees, 0),
+            'cut_type': self._sv(b.get('采伐类型', '')),
+            'area': area_txt,
+            'cut_accum': self._trim_num(accum, 0),
+            'spec': self._trim_num(spec, 0),
+            'small': self._trim_num(small, 0),
+            'rate': self._trim_num(rate, 0),
+            'update_time': self._sv(u.get('更新时间', '')),
+            'update_area': update_area,
+            'update_species': self._sv(u.get('更新树种', '')),
+            'update_mode': self._sv(u.get('更新方式', '')),
+        }
+
+    def _fill_simple_design_sheet(self, ws, v):
+        """按《简易伐区调查设计表》模板填写一个工作表"""
+        thin = Side(style="thin", color="000000")
+        border = Border(left=thin, right=thin, top=thin, bottom=thin)
+        fill_section = PatternFill("solid", fgColor="D9D9D9")
+        align_left = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        align_center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+        def put(row, c1, c2, text, bold=False, align="left", size=10):
+            cell = ws.cell(row=row, column=c1, value=text)
+            cell.font = Font(name="宋体", size=size, bold=bold)
+            cell.alignment = align_center if align == "center" else align_left
+            if c2 > c1:
+                ws.merge_cells(start_row=row, start_column=c1, end_row=row, end_column=c2)
+
+        def section(row, text):
+            put(row, 1, 12, text, bold=True)
+            for c in range(1, 13):
+                ws.cell(row=row, column=c).fill = fill_section
+
+        # 1) 标题
+        put(1, 1, 12, "简易伐区调查设计表", bold=True, align="center", size=16)
+        # 2) 设计编号
+        put(2, 1, 8, "")
+        put(2, 9, 12, "设计编号：          号", align="right")
+        # 3) 调查 / 设计人员
+        designer = self.statistician or self.surveyor
+        put(3, 1, 6, f"调查人员：{self.surveyor}")
+        put(3, 7, 12, f"设计人员：{designer}")
+
+        # 4) 伐区调查
+        section(4, "伐区调查")
+        put(5, 1, 4, v['county'], align="center")
+        put(5, 5, 6, v['town'], align="center")
+        put(5, 7, 8, v['village'], align="center")
+        put(5, 9, 11, f"{v['linban']}林班" if v['linban'] else "", align="center")
+        put(5, 12, 12, f"{v['job_subcomp']}作业小班", align="center")
+        put(6, 1, 12, "小地名：")
+        put(7, 1, 12, "林木所有者姓名：                    单位：")
+        put(8, 1, 3, f"面积：{v['area']}")
+        put(8, 4, 5, "地类：")
+        put(8, 6, 7, "权属：")
+        put(8, 8, 9, "坡向：")
+        put(8, 10, 11, "坡度：")
+        put(8, 12, 12, "坡位：")
+        put(9, 1, 3, "海拔：")
+        put(9, 4, 5, "母岩：")
+        put(9, 6, 7, "土壤：")
+        put(9, 8, 9, "土层厚：")
+        put(9, 10, 12, "森林类别：")
+        put(10, 1, 2, "二级林种：")
+        put(10, 3, 5, "公益林保护等级：")
+        put(10, 6, 8, f"林龄：{v['age']}")
+        put(10, 9, 10, "龄组：")
+        put(10, 11, 12, f"郁闭度：{v['ybd']}")
+        put(11, 1, 4, f"起源：{v['origin']}")
+        put(11, 5, 6, f"树种：{v['species']}")
+        put(11, 7, 8, f"平均胸径：{v['avg_d']}cm" if v['avg_d'] else "平均胸径：")
+        put(11, 9, 12, f"平均高：{v['avg_h']}m" if v['avg_h'] else "平均高：")
+        put(12, 1, 3, f"每公顷蓄积量：{v['vol_ha']}m3" if v['vol_ha'] else "每公顷蓄积量：")
+        put(12, 4, 6, f"每公顷株数：{v['trees_ha']}株" if v['trees_ha'] else "每公顷株数：")
+        put(12, 7, 9, f"伐区蓄积：{v['accum']}m3" if v['accum'] else "伐区蓄积：")
+        put(12, 10, 12, f"伐区株数：{v['trees']}株" if v['trees'] else "伐区株数：")
+
+        # 5) 采伐设计
+        section(13, "采伐设计")
+        put(14, 1, 4, f"采伐类型：{v['cut_type']}")
+        put(14, 5, 8, "采伐方式：")
+        put(14, 9, 12, "采伐强度：      %")
+        put(15, 1, 2, f"采伐面积：{v['area']}")
+        put(15, 3, 4, f"采伐蓄积：{v['cut_accum']}m3" if v['cut_accum'] else "采伐蓄积：")
+        put(15, 5, 7, f"规格材出材量：{v['spec']}m3" if v['spec'] else "规格材出材量：")
+        put(15, 8, 9, f"非规格材：{v['small']}m3" if v['small'] else "非规格材：")
+        put(15, 10, 12, f"出材率：{v['rate']}%" if v['rate'] else "出材率：")
+        put(16, 1, 6, "伐后每公顷保留木：              株")
+        put(16, 7, 12, "伐后保留郁闭度：")
+        put(17, 1, 4, "采伐时间：")
+        put(17, 5, 8, "伐木方法：")
+        put(17, 9, 12, "集材方式：")
+
+        # 6) 更新设计
+        section(18, "更新设计")
+        put(19, 1, 3, f"更新时间：{v['update_time']}")
+        put(19, 4, 6, f"更新面积：{v['update_area']}")
+        put(19, 7, 12, f"更新树种：{v['update_species']}")
+        put(20, 1, 3, f"更新方式：{v['update_mode']}")
+        put(20, 4, 7, "整地方式：")
+        put(20, 8, 12, "整地规格：")
+        put(21, 1, 3, "造林密度：")
+        put(21, 4, 6, "株行距：")
+        put(21, 7, 9, "苗木规格：")
+        put(21, 10, 12, "用苗量：")
+        put(22, 1, 7, "抚育措施：")
+        put(22, 8, 12, "更新责任人：")
+        put(23, 1, 12, "其他说明：")
+
+        # 7) 统一边框、列宽、行高
+        for row in range(1, 24):
+            for col in range(1, 13):
+                ws.cell(row=row, column=col).border = border
+            ws.row_dimensions[row].height = 30 if row == 1 else 24
+
+        widths = [11, 12, 13, 12, 10, 11, 13, 11, 12, 10, 10, 16]
+        for idx, w in enumerate(widths, start=1):
+            ws.column_dimensions[chr(64 + idx)].width = w
+
+        # 8) 打印设置：A4 横向、单页缩放
+        ws.sheet_view.showGridLines = False
+        ws.page_setup.orientation = "landscape"
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 1
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+        ws.page_margins = PageMargins(left=0.4, right=0.4, top=0.5, bottom=0.5)
+
+    def generate_excel_simple_design(self, subcomp_list):
+        """生成《简易伐区调查设计表》.xlsx —— 每个小班一张表（一个工作表）"""
+        filename = "简易伐区调查设计表.xlsx"
+        file_path = os.path.join(self.output_dir, filename)
+
+        # 作业小班编号：同一林班同一小班号出现多地块时用 -1、-2 区分
+        keys = []
+        for item in subcomp_list:
+            b = (item.get('data', {}) or {}).get('basic_info', {}) or {}
+            keys.append((str(b.get('林班', '')).strip(), str(b.get('小班号', '')).strip()))
+
+        wb = Workbook()
+        wb.remove(wb.active)
+        used_names = set()
+        seen = {}
+        for item, key in zip(subcomp_list, keys):
+            b = (item.get('data', {}) or {}).get('basic_info', {}) or {}
+            seen[key] = seen.get(key, 0) + 1
+            job_subcomp = f"{key[1]}-{seen[key]}" if key[1] else f"{seen[key]}"
+
+            values = self._simple_design_values(item, job_subcomp)
+
+            name = job_subcomp.replace("/", "-").replace("\\", "-").replace("*", "-") \
+                              .replace("?", "-").replace(":", "-").replace("[", "-") \
+                              .replace("]", "-")
+            name = name[:28] or "小班"
+            base_name = name
+            n = 2
+            while name in used_names:
+                name = f"{base_name}({n})"
+                n += 1
+            used_names.add(name)
+
+            ws = wb.create_sheet(title=name)
+            self._fill_simple_design_sheet(ws, values)
+
+        if not wb.sheetnames:
+            wb.create_sheet(title="小班")
+        wb.save(file_path)
         return file_path
 
     def generate_excel_summary(self, data, results, summary):
