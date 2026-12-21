@@ -88,7 +88,7 @@ class ExportWidget(QWidget):
         self.list_extra_reports.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
         for r in ["《简易伐区调查设计表》"]:
             item = QListWidgetItem(r)
-            item.setCheckState(Qt.CheckState.Checked)
+            item.setCheckState(Qt.CheckState.Unchecked)
             self.list_extra_reports.addItem(item)
 
         self.list_extra_reports.setStyleSheet(self._list_style())
