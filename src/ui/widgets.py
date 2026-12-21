@@ -148,7 +148,6 @@ class MainWindow(QMainWindow):
         self.current_data = None
         self.current_results = None
         self.current_summary = None
-        self.pending_edit_filename = None  # 历史记录编辑时保存原文件名
         self.current_history_path = ""
 
         self._setup_ui()
@@ -571,21 +570,13 @@ class MainWindow(QMainWindow):
         
         self.all_subcomps_data = all_data
 
-        # 如果是从历史记录编辑进入的，删除旧文件后再保存
-        if self.pending_edit_filename:
-            old_path = os.path.join(self.data_manager.data_dir, self.pending_edit_filename)
-            if os.path.exists(old_path):
-                try:
-                    os.remove(old_path)
-                except Exception as e:
-                    print(f"删除旧历史记录失败: {e}")
-            self.pending_edit_filename = None
-
+        # 再次保存时写回原来的历史记录（同一任务不新增记录）
         self.current_history_path = self.data_manager.save_multi_subcomps(
             all_data,
             results=self.all_subcomps_results,
             summaries=self.all_subcomps_summary,
             calculation=self._calculation_metadata(),
+            current_path=self.current_history_path,
         )
         show_toast(self, f"已保存 {len(all_data)} 个小班的数据")
         self.home_widget.refresh_recent()
@@ -631,12 +622,11 @@ class MainWindow(QMainWindow):
             self.home_widget.refresh_stats()
 
     def edit_history(self, item):
-        """编辑历史记录：加载到录入页并记住原文件名，保存时覆盖旧记录"""
+        """编辑历史记录：加载到录入页，再次保存/计算时写回原记录"""
         if not item:
             return
-        self.pending_edit_filename = item.get('filename')
         self.apply_history_item(item)
-        self.statusBar().showMessage("已加载记录到数据录入页，修改后点击保存即可覆盖原记录")
+        self.statusBar().showMessage("已加载记录到数据录入页，修改后保存或重新计算都会覆盖原记录")
 
     def apply_history_item(self, item):
         if not item:
@@ -751,12 +741,13 @@ class MainWindow(QMainWindow):
         self.all_subcomps_results = all_results
         self.all_subcomps_summary = all_summaries
 
-        # 保存为一条多小班历史记录（不再拆成单条）
+        # 保存为一条多小班历史记录（同一任务覆盖原记录，不重复新增）
         self.current_history_path = self.data_manager.save_multi_subcomps(
             self.all_subcomps_data,
             all_results,
             all_summaries,
             calculation=self._calculation_metadata(),
+            current_path=self.current_history_path,
         )
         self.home_widget.refresh_recent()
         self.home_widget.refresh_stats()

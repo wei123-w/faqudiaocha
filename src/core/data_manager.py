@@ -2,6 +2,7 @@
 import pandas as pd
 import os
 import json
+import hashlib
 from datetime import datetime
 
 class DataManager:
@@ -363,21 +364,77 @@ class DataManager:
         except:
             return False
 
-    def save_multi_subcomps(self, all_subcomps_data, results=None, summaries=None, calculation=None):
-        from datetime import datetime
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"多小班_{timestamp}.json"
-        file_path = os.path.join(self.data_dir, filename)
-        history_item = {
+    def _task_fingerprint(self, all_subcomps_data):
+        """同一任务指纹：小班基础信息 + 检尺数据（不含卡片 id，重算不变化）"""
+        payload = []
+        for item in all_subcomps_data or []:
+            payload.append({
+                "basic_info": item.get("basic_info", {}),
+                "survey_data": item.get("survey_data", []),
+            })
+        raw = json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                         separators=(",", ":"), default=str)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def find_history_by_fingerprint(self, fingerprint):
+        """查找同一任务已保存的历史记录文件路径"""
+        if not fingerprint:
+            return ""
+        for name in os.listdir(self.data_dir):
+            if not name.endswith(".json"):
+                continue
+            path = os.path.join(self.data_dir, name)
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    item = json.load(f)
+            except (OSError, ValueError):
+                continue
+            data = item.get("all_subcomps_data")
+            if not data:
+                continue
+            if (item.get("fingerprint") or self._task_fingerprint(data)) == fingerprint:
+                return path
+        return ""
+
+    def save_multi_subcomps(self, all_subcomps_data, results=None, summaries=None,
+                            calculation=None, current_path=""):
+        """保存多小班历史记录：同一任务（或从历史加载后再保存）覆盖原记录，不重复新增"""
+        fingerprint = self._task_fingerprint(all_subcomps_data)
+        target_path = ""
+        if current_path and os.path.isfile(current_path):
+            target_path = current_path
+        else:
+            target_path = self.find_history_by_fingerprint(fingerprint)
+
+        history_item = {}
+        if target_path:
+            try:
+                with open(target_path, "r", encoding="utf-8") as f:
+                    history_item = json.load(f)
+            except (OSError, ValueError):
+                history_item = {}
+        if not isinstance(history_item, dict):
+            history_item = {}
+
+        now = datetime.now()
+        if target_path:
+            filename = os.path.basename(target_path)
+            file_path = target_path
+        else:
+            filename = f"多小班_{now.strftime('%Y%m%d_%H%M%S')}.json"
+            file_path = os.path.join(self.data_dir, filename)
+
+        history_item.update({
             "filename": filename,
-            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "timestamp": now.strftime("%Y-%m-%d %H:%M:%S"),
             "all_subcomps_data": all_subcomps_data,
             "subcomp_count": len(all_subcomps_data),
             "results": results if results else {},
             "summaries": summaries if summaries else {},
             "calculation": calculation or {},
-            "exports": []
-        }
+            "fingerprint": fingerprint,
+        })
+        history_item.setdefault("exports", [])
         with open(file_path, "w", encoding="utf-8") as f:
             json.dump(history_item, f, indent=4, ensure_ascii=False)
         return file_path
