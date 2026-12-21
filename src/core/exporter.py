@@ -1124,8 +1124,6 @@ class Exporter:
             'village': self._sv(b.get('村(站)', b.get('村/站', ''))),
             'linban': self._sv(b.get('林班', '')),
             'job_subcomp': job_subcomp,
-            'age': self._sv(b.get('林龄', '')),
-            'ybd': self._trim_num(b.get('郁闭度', 0)),
             'origin': self._sv(b.get('起源', '')),
             'species': self._sv(b.get('优势树种', '')),
             'avg_d': self._trim_num(avg_d, 1),
@@ -1134,8 +1132,6 @@ class Exporter:
             'trees_ha': self._trim_num(trees_ha, 0),
             'accum': self._trim_num(accum, 0),
             'trees': self._trim_num(total_trees, 0),
-            'cut_type': self._sv(b.get('采伐类型', '')),
-            'linzhong': self._sv(b.get('林种', b.get('linzhong', ''))),
             'area': area_txt,
             'cut_accum': self._trim_num(accum, 0),
             'spec': self._trim_num(spec, 0),
@@ -1156,71 +1152,38 @@ class Exporter:
         return os.path.join(base, "简易伐区调查设计表.xlsx")
 
     def _fill_simple_design_sheet(self, ws, v):
-        """按原表模板（表格结构、字体、行高列宽、合并单元格）填入数值，未采集项留空待手填"""
-        # A 列二级林种取值在下一行（模板中标签与值分两行）
-        ws['A3'] = f"调查人员：{self.surveyor}"
-        ws['G3'] = f"设计人员：{self.statistician or self.surveyor}"
-        # 伐区调查
+        """只覆盖需求指定的字段，模板中其余内容（小地名、四至、地类、坡向等）原样保留"""
+
+        def put(addr, label, value):
+            ws[addr] = f"{label}：{value}" if value else f"{label}："
+
+        # 伐区调查：县、乡镇、村、林班、作业小班
         ws['A5'] = v['county']
         ws['E5'] = v['town']
         ws['G5'] = v['village']
-        ws['I5'] = f"{v['linban']}林班" if v['linban'] else "林班"
+        ws['I5'] = f"{v['linban']}林班" if v['linban'] else ""
         ws['L5'] = f"{v['job_subcomp']}作业小班"
-        ws['A6'] = "小地名：\n东：              南：              西：              北："
-        ws['A7'] = "林木所有者姓名：                     单位："
-        ws['A8'] = f"面积：{v['area']}"
-        ws['B8'] = "地类："
-        ws['E8'] = "权属："
-        ws['G8'] = "坡向："
-        ws['I8'] = "坡度："
-        ws['L8'] = "坡位："
-        ws['A9'] = "海拔："
-        ws['B9'] = "母岩："
-        ws['E9'] = "土壤："
-        ws['G9'] = "土层厚："
-        ws['I9'] = "森林类别："
-        ws['A10'] = "二级林种："
-        ws['B10'] = "公益林保护等级：     /"
-        ws['G10'] = f"林龄：{v['age']}"
-        ws['I10'] = "龄组："
-        ws['L10'] = f"郁闭度：{v['ybd']}"
-        ws['A11'] = v['linzhong']
-        ws['A12'] = f"起源：{v['origin']}"
-        ws['B12'] = f"树种：{v['species']}"
-        ws['E12'] = f"平均胸径：{v['avg_d']}cm" if v['avg_d'] else "平均胸径："
-        ws['G12'] = f"平均高：{v['avg_h']}m" if v['avg_h'] else "平均高："
-        ws['I12'] = f"每公顷蓄积量：{v['vol_ha']}m3" if v['vol_ha'] else "每公顷蓄积量："
-        ws['A13'] = f"每公顷株数：{v['trees_ha']}株" if v['trees_ha'] else "每公顷株数："
-        ws['E13'] = f"伐区蓄积：{v['accum']}m3" if v['accum'] else "伐区蓄积："
-        ws['I13'] = f"伐区株数：{v['trees']}株" if v['trees'] else "伐区株数："
-        # 采伐设计
-        ws['A15'] = f"采伐类型：{v['cut_type']}"
-        ws['D15'] = "采伐方式："
-        ws['H15'] = "采伐强度：      %"
-        ws['A16'] = f"采伐面积：{v['area']}"
-        ws['C16'] = f"采伐蓄积：{v['cut_accum']}m3" if v['cut_accum'] else "采伐蓄积："
-        ws['F16'] = f"规格材出材量：{v['spec']}m3" if v['spec'] else "规格材出材量："
-        ws['H16'] = f"非规格材：{v['small']}m3" if v['small'] else "非规格材："
-        ws['K16'] = f"出材率：{v['rate']}%" if v['rate'] else "出材率："
-        ws['A17'] = "伐后每公顷保留木：              株"
-        ws['H17'] = "伐后保留郁闭度："
-        ws['A18'] = "采伐时间："
-        ws['F18'] = "伐木方法："
-        ws['K18'] = "集材方式："
-        ws['K19'] = ""
-        # 更新设计
-        ws['A21'] = f"更新时间：{v['update_time']}"
-        ws['E21'] = f"更新面积：{v['update_area']}"
-        ws['J21'] = f"更新树种：{v['update_species']}"
-        ws['A22'] = f"更新方式：{v['update_mode']}"
-        ws['E22'] = "整地方式："
-        ws['J22'] = "整地规格："
-        ws['A23'] = "造林密度："
-        ws['E23'] = "株行距："
-        ws['G23'] = "苗木规格："
-        ws['J23'] = "用苗量："
-        ws['A24'] = "抚育措施："
-        ws['E24'] = "更新责任人："
+        # 面积、起源、优势树种、平均胸径、平均高、每公顷蓄积、每公顷株数、伐区蓄积、伐区株数
+        put('A8', '面积', v['area'])
+        put('A12', '起源', v['origin'])
+        put('B12', '树种', v['species'])
+        put('E12', '平均胸径', f"{v['avg_d']}cm" if v['avg_d'] else "")
+        put('G12', '平均高', f"{v['avg_h']}m" if v['avg_h'] else "")
+        put('I12', '每公顷蓄积量', f"{v['vol_ha']}m3" if v['vol_ha'] else "")
+        put('A13', '每公顷株数', f"{v['trees_ha']}株" if v['trees_ha'] else "")
+        put('E13', '伐区蓄积', f"{v['accum']}m3" if v['accum'] else "")
+        put('I13', '伐区株数', f"{v['trees']}株" if v['trees'] else "")
+        # 采伐设计：采伐面积、采伐蓄积、规格材出材量、非规格材、出材率
+        put('A16', '采伐面积', v['area'])
+        put('C16', '采伐蓄积', f"{v['cut_accum']}m3" if v['cut_accum'] else "")
+        put('F16', '规格材出材量', f"{v['spec']}m3" if v['spec'] else "")
+        put('H16', '非规格材', f"{v['small']}m3" if v['small'] else "")
+        put('K16', '出材率', f"{v['rate']}%" if v['rate'] else "")
+        # 更新设计：更新时间、更新面积、更新树种、更新方式
+        put('A21', '更新时间', v['update_time'])
+        put('E21', '更新面积', v['update_area'])
+        put('J21', '更新树种', v['update_species'])
+        put('A22', '更新方式', v['update_mode'])
 
     def generate_excel_simple_design(self, subcomp_list):
         """生成《简易伐区调查设计表》.xlsx（以原表为模板）—— 每个小班一张表（一个工作表）"""
