@@ -495,7 +495,22 @@ class SubcompCard(QFrame):
             "更新时间": ModernLineEdit(),
         }
         self.inputs_update["更新等级"].addItems(["良", "合格", "不合格"])
-        self.inputs_update["更新方式"].addItems(["人工", "天然", "人工促进天然"])
+        method_combo = self.inputs_update["更新方式"]
+        method_combo.addItems(["人工", "天然", "人工促进天然", "植苗"])
+        # 更新方式支持手动输入（输入内容不自动加入下拉列表）
+        method_combo.setEditable(True)
+        method_combo.setInsertPolicy(ModernComboBox.InsertPolicy.NoInsert)
+        method_combo.lineEdit().setPlaceholderText("可手动输入")
+        method_combo.setStyleSheet(method_combo.styleSheet() + f"""
+            QComboBox QLineEdit {{
+                background: transparent;
+                border: none;
+                padding: 0;
+                color: {C['text_primary']};
+                selection-background-color: {C['primary_bg']};
+                selection-color: {C['primary']};
+            }}
+        """)
         self.inputs_update["更新树种"].addItems(["杉木", "松木", "桉树", "软阔"])
         
         for widget in self.inputs_update.values():
