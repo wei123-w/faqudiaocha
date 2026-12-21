@@ -447,6 +447,7 @@ class MainWindow(QMainWindow):
         # 计算预览页按钮
         self.calc_widget.btn_recalc.clicked.connect(lambda: self.nav_bar.setCurrentRow(3))
         self.calc_widget.btn_export.clicked.connect(self.handle_export)
+        self.calc_widget.subcomp_selected.connect(self._on_calc_subcomp_selected)
 
         # 导出页
         self.export_widget.btn_export.clicked.connect(self.handle_export)
@@ -798,24 +799,59 @@ class MainWindow(QMainWindow):
         return None
 
     def update_calc_preview(self, results, summary):
-        """更新计算预览"""
-        if not results or not summary:
-            self.calc_widget.card_acc.lbl_value.setText("0.00")
-            self.calc_widget.card_ha.lbl_value.setText("0.00")
-            self.calc_widget.card_out.lbl_value.setText("0.00")
-            self.calc_widget.card_rate.lbl_value.setText("0.0%")
-            self.calc_widget.update_table([])
+        """更新计算结果页：全场合计 + 各小班结果卡 + 选中小班的径阶明细"""
+        items = self._calc_result_items()
+        if not results or not summary or not items:
+            self.calc_widget.update_subcomps([])
             return
-        
-        acc = summary.get('total_accumulation', 0.0)
-        out = summary.get('total_output', 0.0)
-        self.calc_widget.card_acc.lbl_value.setText(f"{round(acc):,}")
-        self.calc_widget.card_ha.lbl_value.setText(f"{summary.get('vol_per_ha', 0.0):.2f}")
-        self.calc_widget.card_out.lbl_value.setText(f"{round(out):,}")
-        rate = summary.get('total_output_rate', 0.0)
-        self.calc_widget.card_rate.lbl_value.setText(f"{rate*100:.1f}%")
-        
-        self.calc_widget.update_table(results)
+
+        focus_id = None
+        for sc_id, item_summary in self.all_subcomps_summary.items():
+            if item_summary is summary:
+                focus_id = sc_id
+                break
+        self.calc_widget.update_subcomps(items, focus_id=focus_id)
+
+    def _calc_result_items(self):
+        """把各小班的原始数据、计算结果和汇总组装成结果卡数据（只读展示用）"""
+        items = []
+        for data in self.all_subcomps_data:
+            sc_id = data.get('id')
+            summary = self.all_subcomps_summary.get(sc_id)
+            results = self.all_subcomps_results.get(sc_id)
+            if not summary or not results:
+                continue
+            basic = data.get('basic_info') or {}
+            try:
+                area = float(basic.get('小班面积(公顷)', 0) or 0)
+            except (TypeError, ValueError):
+                area = 0.0
+            species = str(basic.get('优势树种', '') or '')
+            components = [f"{area:.2f} 公顷"]
+            if species:
+                components.append(species)
+            forest = basic.get('林班', '')
+            if str(forest).strip():
+                components.append(f"{forest} 林班")
+            items.append({
+                'id': sc_id,
+                'title': f"小班 #{sc_id}",
+                'meta': ' · '.join(components),
+                'species': species,
+                'area': area,
+                'summary': summary,
+                'results': results,
+            })
+        return items
+
+    def _on_calc_subcomp_selected(self, sc_id):
+        """切换查看的小班：只更新当前引用，不重新计算、不影响导出"""
+        results = self.all_subcomps_results.get(sc_id)
+        summary = self.all_subcomps_summary.get(sc_id)
+        if not results or not summary:
+            return
+        self.current_results = results
+        self.current_summary = summary
 
     def update_chart(self, results, summary):
         """更新图表分析页"""
