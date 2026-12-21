@@ -8,6 +8,8 @@ from reportlab.lib.units import cm
 import os
 import pandas as pd
 from openpyxl import load_workbook
+from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.cell.text import InlineFont
 
 # ── 注册字体 ──
 # 新宋体 (NSimSun) — 用于中文文本
@@ -1151,6 +1153,13 @@ class Exporter:
             base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
         return os.path.join(base, "简易伐区调查设计表.xlsx")
 
+    def _m3_text(self, label, value):
+        """立方单位按原表标准显示为 m³（3 为上标）"""
+        font = InlineFont(rFont="仿宋_GB2312", charset=134, family=3, sz=10.5)
+        font_sup = InlineFont(rFont="仿宋_GB2312", charset=134, family=3, sz=10.5,
+                              vertAlign="superscript")
+        return CellRichText([f"{label}：{value}m", TextBlock(font_sup, "3")])
+
     def _fill_simple_design_sheet(self, ws, v):
         """只覆盖需求指定的字段，模板中其余内容（小地名、四至、地类、坡向等）原样保留"""
 
@@ -1169,15 +1178,20 @@ class Exporter:
         put('B12', '树种', v['species'])
         put('E12', '平均胸径', f"{v['avg_d']}cm" if v['avg_d'] else "")
         put('G12', '平均高', f"{v['avg_h']}m" if v['avg_h'] else "")
-        put('I12', '每公顷蓄积量', f"{v['vol_ha']}m3" if v['vol_ha'] else "")
+        ws['I12'] = (self._m3_text('每公顷蓄积量', v['vol_ha']) if v['vol_ha']
+                     else "每公顷蓄积量：")
         put('A13', '每公顷株数', f"{v['trees_ha']}株" if v['trees_ha'] else "")
-        put('E13', '伐区蓄积', f"{v['accum']}m3" if v['accum'] else "")
+        ws['E13'] = (self._m3_text('伐区蓄积', v['accum']) if v['accum']
+                     else "伐区蓄积：")
         put('I13', '伐区株数', f"{v['trees']}株" if v['trees'] else "")
         # 采伐设计：采伐面积、采伐蓄积、规格材出材量、非规格材、出材率
         put('A16', '采伐面积', v['area'])
-        put('C16', '采伐蓄积', f"{v['cut_accum']}m3" if v['cut_accum'] else "")
-        put('F16', '规格材出材量', f"{v['spec']}m3" if v['spec'] else "")
-        put('H16', '非规格材', f"{v['small']}m3" if v['small'] else "")
+        ws['C16'] = (self._m3_text('采伐蓄积', v['cut_accum']) if v['cut_accum']
+                     else "采伐蓄积：")
+        ws['F16'] = (self._m3_text('规格材出材量', v['spec']) if v['spec']
+                     else "规格材出材量：")
+        ws['H16'] = (self._m3_text('非规格材', v['small']) if v['small']
+                     else "非规格材：")
         put('K16', '出材率', f"{v['rate']}%" if v['rate'] else "")
         # 更新设计：更新时间、更新面积、更新树种、更新方式
         put('A21', '更新时间', v['update_time'])
@@ -1191,7 +1205,7 @@ class Exporter:
         file_path = os.path.join(self.output_dir, filename)
 
         tpl_path = self._simple_design_template_path()
-        wb = load_workbook(tpl_path)
+        wb = load_workbook(tpl_path, rich_text=True)
         base_ws = wb.active
 
         # 作业小班编号：同一林班同一小班号出现多地块时用 -1、-2 区分
