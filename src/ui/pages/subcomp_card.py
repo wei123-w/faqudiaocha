@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """单个小班的录入卡片组件"""
 
+import copy
+
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea,
     QFormLayout, QGroupBox, QPushButton, QHeaderView, QTableWidgetItem,
@@ -16,10 +18,15 @@ from src.ui.components.modern_widgets import (
 from src.ui.styles import C, RADIUS
 
 
+# 复制的小班数据剪贴板：点击“复制”后，可在新增的小班中“粘贴小班数据”
+_subcomp_clipboard = {"data": None, "source_id": None}
+
+
 class SubcompCard(QFrame):
     """单个小班的录入卡片"""
 
     data_changed = pyqtSignal()  # 数据变更信号
+    delete_requested = pyqtSignal(object)  # 请求管理器移除当前卡片
 
     def __init__(self, subcomp_id=1, data_manager=None, app_config=None, parent=None):
         super().__init__(parent)
@@ -101,6 +108,12 @@ class SubcompCard(QFrame):
         # 快捷操作按钮
         btn_row = QHBoxLayout()
         btn_row.addStretch()
+
+        self.btn_paste = GhostButton("粘贴小班数据")
+        self.btn_paste.setToolTip("把刚复制的小班数据粘贴到当前小班")
+        self.btn_paste.setEnabled(_subcomp_clipboard["data"] is not None)
+        self.btn_paste.clicked.connect(self.paste_subcomp)
+        btn_row.addWidget(self.btn_paste)
 
         self.btn_delete_selection = GhostButton("删除选中")
         self.btn_delete_selection.setToolTip("点击表格左侧行号删除整行；点击字段表头删除该字段列。基础字段受保护。")
@@ -286,7 +299,11 @@ class SubcompCard(QFrame):
         self._collapsed = bool(collapsed)
         content = getattr(self, "_content", None)
         if content is not None:
-            content.setVisible(not self._collapsed)
+            try:
+                content.setVisible(not self._collapsed)
+            except RuntimeError:
+                # 卡片正在被管理器销毁时，Qt 包装对象可能已失效。
+                return
         bar = getattr(self, "status_bar", None)
         if bar is not None:
             bar.setVisible(not self._collapsed)
@@ -663,15 +680,39 @@ class SubcompCard(QFrame):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
-            self.deleteLater()
+            self.delete_requested.emit(self)
     
     def copy_subcomp(self):
-        """复制当前小班数据"""
+        """复制当前小班数据到剪贴板，可在新小班中“粘贴小班数据”"""
         data = self.gather_data()
-        if data:
-            # 返回数据供外部使用
-            return data
-        return None
+        if not data:
+            return None
+        _subcomp_clipboard["data"] = copy.deepcopy(data)
+        _subcomp_clipboard["source_id"] = self.subcomp_id
+        self.status_bar.setText(
+            f"小班 #{self.subcomp_id} | 已复制，点击“+ 添加新小班”后可粘贴"
+        )
+        self._refresh_paste_buttons()
+        return data
+
+    def paste_subcomp(self):
+        """把复制的小班数据粘贴到当前小班（覆盖当前全部录入内容）"""
+        data = _subcomp_clipboard["data"]
+        if not data:
+            QMessageBox.information(self, "提示", "还没有复制任何小班，请先点击小班卡片右上角的“复制”。")
+            return
+        self.fill_data(copy.deepcopy(data))
+        source_id = _subcomp_clipboard["source_id"]
+        self.status_bar.setText(f"小班 #{self.subcomp_id} | 已粘贴小班 #{source_id} 的数据")
+        self.data_changed.emit()
+
+    def _refresh_paste_buttons(self):
+        """同步所有小班的“粘贴小班数据”按钮可用状态"""
+        ready = _subcomp_clipboard["data"] is not None
+        parent = self.parentWidget()
+        cards = parent.findChildren(SubcompCard) if parent is not None else []
+        for card in cards or [self]:
+            card.btn_paste.setEnabled(ready)
     
     def gather_data(self):
         """收集当前小班的完整数据"""
