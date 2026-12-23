@@ -877,6 +877,17 @@ class MainWindow(QMainWindow):
         
         print(f"[DEBUG] handle_export: subcomp_list 有 {len(subcomp_list)} 项")
 
+        # 报表按小班号从小到大排列（与录入页的小班顺序无关）
+        def _plot_no_key(entry):
+            raw = entry['data'].get('basic_info', {}).get('小班号', '')
+            raw = str(raw if raw is not None else '').strip()
+            try:
+                return (0, float(raw), '')
+            except ValueError:
+                return (1, 0.0, raw)
+
+        subcomp_list.sort(key=_plot_no_key)
+
         # 导出前让用户选择保存位置（预览直接打开生成的文件，不需要选择）
         original_dir = self.exporter.output_dir
         dest_dir = original_dir

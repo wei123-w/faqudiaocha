@@ -558,7 +558,19 @@ class Exporter:
                     'linzhong': b.get('林种', b.get('linzhong', '一般用材林'))
                 })
 
-        df = pd.DataFrame(df_list).sort_values(['town', 'village', 'linban', 'subcomp'])
+        df = pd.DataFrame(df_list)
+        # 小班号按数值从小到大排列（非数字排在后面，按文本比较）；乡镇/村/林班的分组顺序不变
+        def _subcomp_key(value):
+            text = str(value).strip()
+            try:
+                return (0, float(text), text)
+            except ValueError:
+                return (1, 0.0, text)
+
+        keys = df['subcomp'].map(_subcomp_key)
+        df['_sub_num'] = keys.map(lambda k: k[1]).astype(float)
+        df['_sub_text'] = keys.map(lambda k: k[2])
+        df = df.sort_values(['town', 'village', 'linban', '_sub_num', '_sub_text'])
 
         # 5. 表头：使用 Paragraph 封装长文本，彻底避空重叠
         h_style = ParagraphStyle('HStyle', parent=self.center_style, fontName='NSimSun', fontSize=6.5, leading=7)
