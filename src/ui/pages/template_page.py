@@ -144,11 +144,16 @@ class TemplateMgmtWidget(QWidget):
         self.btn_open = GhostButton("打开选中模板")
         self.btn_open.clicked.connect(self.open_template)
 
+        self.btn_open_folder = GhostButton("打开所在文件夹")
+        self.btn_open_folder.setToolTip("在资源管理器中打开选中模板所在的文件夹位置")
+        self.btn_open_folder.clicked.connect(self.open_selected_folder)
+
         self.btn_remove = DangerButton("移除选中")
         self.btn_remove.clicked.connect(self.remove_directory)
 
         btn_row.addWidget(self.btn_add)
         btn_row.addWidget(self.btn_open)
+        btn_row.addWidget(self.btn_open_folder)
         btn_row.addWidget(self.btn_remove)
         btn_row.addStretch()
         layout.addLayout(btn_row)
@@ -279,6 +284,27 @@ class TemplateMgmtWidget(QWidget):
                 self._template_dirs.remove(parent_dir)
                 self._save_dirs()
                 self.refresh_templates()
+
+    def open_selected_folder(self):
+        """在资源管理器中打开选中模板所在的文件夹"""
+        item = self.external_list.currentItem()
+        if not item:
+            QMessageBox.information(self, "提示", "请先选择一个模板文件夹。")
+            return
+        if not item.flags() & Qt.ItemFlag.ItemIsSelectable:
+            return
+
+        dir_path = item.data(Qt.ItemDataRole.UserRole)
+        if not dir_path:
+            return
+        if not os.path.isdir(dir_path):
+            QMessageBox.warning(self, "文件夹不存在", f"该文件夹已不存在：\n{dir_path}")
+            return
+
+        try:
+            os.startfile(dir_path)
+        except OSError as e:
+            QMessageBox.warning(self, "无法打开", f"无法打开文件夹：\n{dir_path}\n\n{e}")
 
     def open_template(self):
         """打开选中的模板并加载数据"""
