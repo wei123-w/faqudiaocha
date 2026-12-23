@@ -418,14 +418,13 @@ class _TooltipStyleFilter(QObject):
 
     @staticmethod
     def _is_tooltip(obj):
+        if not obj.isWidgetType():
+            return False
         if obj.metaObject().className() == "QTipLabel":
             return True
-        # 兜底：提示框窗口带 Qt::ToolTip 标志
-        return (
-            obj.isWidgetType()
-            and obj.isWindow()
-            and bool(obj.windowFlags() & Qt.WindowType.ToolTip)
-        )
+        # 兜底：提示框窗口类型就是 Qt::ToolTip（必须用相等判断，
+        # ToolTip 的枚举值包含 Window 位，用按位与会把所有窗口都算进来）
+        return obj.windowType() == Qt.WindowType.ToolTip
 
     def eventFilter(self, obj, event):
         if (
