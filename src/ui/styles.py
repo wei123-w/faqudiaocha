@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """全局样式常量与样式表生成器 — 主题系统（浅色薄荷绿 / 深色森林）"""
 
-from PyQt6.QtCore import QSettings
+from PyQt6.QtCore import QSettings, QEvent, QObject
 from PyQt6.QtGui import QColor, QFont, QPalette
+from PyQt6.QtWidgets import QApplication
 
 # ─── 字体规范 ───────────────────────────────────────────────
 FONT_FAMILY = "Microsoft YaHei"
@@ -385,14 +386,15 @@ def _apply_palette(app, theme):
     app.setPalette(pal)
 
 
-def tooltip_stylesheet():
+def tooltip_stylesheet(selector="QToolTip, QTipLabel"):
     """工具提示样式。
 
-    页面样式表里的 QWidget 规则会被继承到 QToolTip 上，导致提示框没有背景，
-    在 Windows 上渲染成一条黑色条，因此这里显式指定提示框的背景与文字颜色。
+    页面样式表里的背景规则（例如容器的 background: transparent;）会被继承到
+    提示框上并覆盖应用级样式，导致提示框没有背景、在 Windows 上渲染成黑色条。
+    因此提示框样式既在应用级声明，也会直接写到提示框控件自身（传 selector="QLabel"）。
     """
     return f"""
-        QToolTip {{
+        {selector} {{
             background: {C['surface']};
             color: {C['text_primary']};
             border: 1px solid {C['border']};
@@ -400,6 +402,41 @@ def tooltip_stylesheet():
             border-radius: 4px;
         }}
     """
+
+
+class _TooltipStyleFilter(QObject):
+    """让所有提示框统一使用系统样式。
+
+    提示框控件（QTipLabel）会被当作触发控件的子控件，继承其所在页面/卡片的样式表
+    （例如卡片上的 QFrame 背景、容器的透明背景），于是在 Windows 上被渲染成黑底。
+    这里在提示框创建时把统一样式直接写到它自身，保证任意位置的提示框外观一致。
+    """
+
+    def eventFilter(self, obj, event):
+        if (
+            event.type() in (QEvent.Type.Polish, QEvent.Type.Show)
+            and obj.metaObject().className() == "QTipLabel"
+        ):
+            # 提示框类是 QLabel 的子类，用 QLabel 选择器写在控件自身，优先级最高
+            stylesheet = tooltip_stylesheet("QLabel")
+            if obj.styleSheet() != stylesheet:
+                obj.setStyleSheet(stylesheet)
+        return False
+
+
+_tooltip_style_filter = None
+
+
+def install_tooltip_style(app=None):
+    """全局应用提示框样式（应用级样式 + 提示框控件级兜底）"""
+    global _tooltip_style_filter
+    app = app or QApplication.instance()
+    if app is None:
+        return
+    app.setStyleSheet(tooltip_stylesheet())
+    if _tooltip_style_filter is None:
+        _tooltip_style_filter = _TooltipStyleFilter(app)
+        app.installEventFilter(_tooltip_style_filter)
 
 
 def apply_appearance(app=None):
@@ -413,7 +450,7 @@ def apply_appearance(app=None):
         except RuntimeError:
             pass
         _apply_palette(app, _appearance["theme"])
-        app.setStyleSheet(tooltip_stylesheet())
+        install_tooltip_style(app)
     return dict(_appearance)
 
 
