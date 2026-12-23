@@ -385,6 +385,23 @@ def _apply_palette(app, theme):
     app.setPalette(pal)
 
 
+def tooltip_stylesheet():
+    """工具提示样式。
+
+    页面样式表里的 QWidget 规则会被继承到 QToolTip 上，导致提示框没有背景，
+    在 Windows 上渲染成一条黑色条，因此这里显式指定提示框的背景与文字颜色。
+    """
+    return f"""
+        QToolTip {{
+            background: {C['surface']};
+            color: {C['text_primary']};
+            border: 1px solid {C['border']};
+            padding: 5px 8px;
+            border-radius: 4px;
+        }}
+    """
+
+
 def apply_appearance(app=None):
     """启动时应用外观设置：主题调色板 + 全局字体 + 应用调色板"""
     global _appearance
@@ -396,6 +413,7 @@ def apply_appearance(app=None):
         except RuntimeError:
             pass
         _apply_palette(app, _appearance["theme"])
+        app.setStyleSheet(tooltip_stylesheet())
     return dict(_appearance)
 
 
