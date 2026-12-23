@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """全局样式常量与样式表生成器 — 主题系统（浅色薄荷绿 / 深色森林）"""
 
-from PyQt6.QtCore import QSettings, QEvent, QObject
+from PyQt6.QtCore import QSettings, QEvent, QObject, Qt
 from PyQt6.QtGui import QColor, QFont, QPalette
 from PyQt6.QtWidgets import QApplication
 
@@ -389,9 +389,9 @@ def _apply_palette(app, theme):
 def tooltip_stylesheet(selector="QToolTip, QTipLabel"):
     """工具提示样式。
 
-    页面样式表里的背景规则（例如容器的 background: transparent;）会被继承到
-    提示框上并覆盖应用级样式，导致提示框没有背景、在 Windows 上渲染成黑色条。
-    因此提示框样式既在应用级声明，也会直接写到提示框控件自身（传 selector="QLabel"）。
+    应用级样式里的 background 在提示框上不生效（Windows 上提示框控件会带着
+    黑色调色板绘制），因此提示框样式还需要直接写到提示框控件自身
+    （传 selector="*"，见 _TooltipStyleFilter）。
     """
     return f"""
         {selector} {{
@@ -407,20 +407,37 @@ def tooltip_stylesheet(selector="QToolTip, QTipLabel"):
 class _TooltipStyleFilter(QObject):
     """让所有提示框统一使用系统样式。
 
-    提示框控件（QTipLabel）会被当作触发控件的子控件，继承其所在页面/卡片的样式表
-    （例如卡片上的 QFrame 背景、容器的透明背景），于是在 Windows 上被渲染成黑底。
-    这里在提示框创建时把统一样式直接写到它自身，保证任意位置的提示框外观一致。
+    提示框是独立的顶层控件，默认使用黑色调色板，在 Windows 上会渲染成黑底。
+    这里在提示框创建/显示时，把统一样式直接写到它自身（用 * 选择器确保命中），
+    保证任意位置的提示框外观一致。
     """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._applying = False
+
+    @staticmethod
+    def _is_tooltip(obj):
+        if obj.metaObject().className() == "QTipLabel":
+            return True
+        # 兜底：提示框窗口带 Qt::ToolTip 标志
+        return (
+            obj.isWidgetType()
+            and obj.isWindow()
+            and bool(obj.windowFlags() & Qt.WindowType.ToolTip)
+        )
 
     def eventFilter(self, obj, event):
         if (
             event.type() in (QEvent.Type.Polish, QEvent.Type.Show)
-            and obj.metaObject().className() == "QTipLabel"
+            and not self._applying
+            and self._is_tooltip(obj)
         ):
-            # 提示框类是 QLabel 的子类，用 QLabel 选择器写在控件自身，优先级最高
-            stylesheet = tooltip_stylesheet("QLabel")
-            if obj.styleSheet() != stylesheet:
-                obj.setStyleSheet(stylesheet)
+            self._applying = True
+            try:
+                obj.setStyleSheet(tooltip_stylesheet("*"))
+            finally:
+                self._applying = False
         return False
 
 
