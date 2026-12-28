@@ -577,7 +577,7 @@ class Exporter:
         df = df.sort_values(['town', 'village', 'linban', '_sub_num', '_sub_text'])
 
         # 5. 表头：使用 Paragraph 封装长文本，彻底避空重叠
-        h_style = ParagraphStyle('HStyle', parent=self.center_style, fontName='NSimSun', fontSize=6.5, leading=7)
+        h_style = ParagraphStyle('HStyle', parent=self.center_style, fontName='NSimSun', fontSize=6.5, leading=10.5)
         def p(text): return Paragraph(text, h_style)
 
         # 2 行表头，25 列，与 col_w 严格对齐
