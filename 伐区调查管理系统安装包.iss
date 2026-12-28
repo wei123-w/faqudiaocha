@@ -1,7 +1,7 @@
 #pragma codepage 65001
 
 #define MyAppName "伐区调查管理系统"
-#define MyAppVersion "3.1.0"
+#define MyAppVersion "3.6.0"
 #define MyAppExeName "伐区调查管理系统.exe"
 
 [Setup]
