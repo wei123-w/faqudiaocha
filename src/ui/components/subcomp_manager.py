@@ -199,6 +199,7 @@ class SubcompManager(QWidget):
         # 连接到删除信号
         if hasattr(subcomp_card, 'data_changed'):
             subcomp_card.data_changed.connect(self._on_data_changed)
+        subcomp_card.delete_requested.connect(self._on_subcomp_delete_requested)
         
         # 添加到布局
         self.scroll_layout.insertWidget(self.scroll_layout.count() - 1, subcomp_card)
@@ -235,6 +236,14 @@ class SubcompManager(QWidget):
         self._refresh_quick_nav()
         self.subcomp_removed.emit(index)
         return True
+
+    def _on_subcomp_delete_requested(self, card):
+        """将卡片删除请求交由管理器统一维护列表、导航和控件生命周期。"""
+        try:
+            index = self.subcomps.index(card)
+        except ValueError:
+            return
+        self.remove_subcomp(index)
     
     def get_all_data(self):
         """获取所有小班的完整数据"""
