@@ -937,35 +937,13 @@ class MainWindow(QMainWindow):
                 self.data_manager.update_history_exports(self.current_history_path, exported_files)
 
             if is_preview:
-                # 系统未关联该格式的默认打开程序时，退回到打开文件所在文件夹，不影响导出结果
-                failed = []
                 for f in exported_files:
-                    try:
-                        os.startfile(f)
-                    except OSError:
-                        failed.append(f)
-                if failed:
-                    opened_dir = False
-                    try:
-                        os.startfile(os.path.dirname(failed[0]))
-                        opened_dir = True
-                    except OSError:
-                        pass
-                    if opened_dir:
-                        show_toast(self, "报表已生成，当前系统没有可打开该格式的程序，已打开文件所在文件夹")
-                    else:
-                        QMessageBox.information(
-                            self, "报表已生成",
-                            "报表已生成，但当前系统没有可打开该格式的程序：\n\n" + "\n".join(failed)
-                        )
+                    os.startfile(f)
             else:
                 show_toast(self, f"已成功导出 {len(exported_files)} 个报表至 {dest_dir}")
                 # 只在目录存在时打开
                 if os.path.exists(dest_dir):
-                    try:
-                        os.startfile(dest_dir)
-                    except OSError:
-                        pass
+                    os.startfile(dest_dir)
 
         except Exception as e:
             QMessageBox.critical(self, "导出失败", f"导出过程中出错: {str(e)}")
