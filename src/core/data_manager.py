@@ -202,10 +202,10 @@ class DataManager:
                     "林龄": int(xb.get("NL", 0) or 0),
                     "郁闭度": float(xb.get("YBD", 0) or 0),
                     "平均冠幅": float(xb.get("PJGF", 0) or 0),
-                    "散生木株数": int(xb.get("SSMZS", 0) or 0),
-                    "散生木蓄积": float(xb.get("SSMXJ", 0) or 0),
-                    "采伐类型": xb.get("CFFS", "皆伐"),
-                    "采伐次数": int(xb.get("CFCS", 1) or 1),
+                    "散生木株数": int(xb.get("SSMZS") or xb.get("SSZS") or 0),
+                    "散生木蓄积": float(xb.get("SSMXJ") or xb.get("SSXJ") or 0),
+                    "采伐类型": xb.get("CFFS") or "皆伐",
+                    "采伐次数": int(xb.get("CFCS") or xb.get("JFCS") or 1),
                     "plot_area": 600.0
                 }
 
@@ -351,6 +351,445 @@ class DataManager:
             import traceback
             traceback.print_exc()
             return []
+
+    # ─────────── 模板同步：数据录入 → 模板文件夹 DBF ───────────
+
+    # 小班字段 -> DBF 字段名（同一应用字段允许对应多个 DBF 命名）
+    _XB_FIELD_MAP = (
+        ("XM", "乡/分场"),
+        ("CM", "村/站"),
+        ("LBH", "林班"),
+        ("DCXB", "小班号"),
+        ("MJ", "小班面积(公顷)"),
+        ("LQZH", "林权证号"),
+        ("SZ", "优势树种"),
+        ("LZ", "林种"),
+        ("QY", "起源"),
+        ("NL", "林龄"),
+        ("YBD", "郁闭度"),
+        ("PJGF", "平均冠幅"),
+        ("SSMZS", "散生木株数"),
+        ("SSZS", "散生木株数"),
+        ("SSMXJ", "散生木蓄积"),
+        ("SSXJ", "散生木蓄积"),
+        ("CFFS", "采伐类型"),
+        ("CFCS", "采伐次数"),
+        ("JFCS", "采伐次数"),
+    )
+    _UPDATE_FIELD_MAP = (
+        ("GXDJ", "更新等级"),
+        ("GXFS", "更新方式"),
+        ("GXSZ", "更新树种"),
+        ("GXSJ", "更新时间"),
+    )
+
+    @staticmethod
+    def _dbf_field_specs(table):
+        """解析 DBF 表结构：{字段名: (类型, 长度, 小数位)}"""
+        specs = {}
+        for item in table.structure():
+            parts = str(item).split()
+            if len(parts) < 2:
+                continue
+            name, spec = parts[0], parts[1].upper()
+            length = decimals = 0
+            if "(" in spec:
+                inner = spec[spec.index("(") + 1: spec.rindex(")")]
+                if "," in inner:
+                    head, tail = inner.split(",", 1)
+                    length, decimals = int(head), int(tail)
+                else:
+                    length = int(inner)
+            specs[name] = (spec[0], length, decimals)
+        return specs
+
+    @staticmethod
+    def _dbf_value(record, names, name):
+        """安全读取 DBF 记录字段（字段不存在时返回 None）"""
+        if name not in names:
+            return None
+        return record[name]
+
+    @staticmethod
+    def _to_float(value):
+        try:
+            if value is None or value == "":
+                return None
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _coerce_dbf_value(field_type, length, decimals, value):
+        """按 DBF 字段类型/长度裁剪数值，避免写入越界"""
+        if field_type == "N":
+            number = DataManager._to_float(value)
+            if number is None:
+                return None
+            if decimals:
+                number = round(number, decimals)
+                limit = 10 ** max(1, length - decimals - 1) - 1
+            else:
+                number = int(round(number))
+                limit = 10 ** max(1, length) - 1
+            return max(-limit, min(number, limit))
+        if field_type == "C":
+            text = "" if value is None else str(value).strip()
+            return text[:length] if length else text
+        if field_type == "L":
+            return bool(value)
+        if field_type == "D":
+            return value or None
+        return value
+
+    def _coerce_values(self, values, specs):
+        """把 values 中属于该表的字段按类型裁剪，返回可写入的结果"""
+        result = {}
+        for name, value in values.items():
+            spec = specs.get(name)
+            if not spec:
+                continue
+            result[name] = self._coerce_dbf_value(spec[0], spec[1], spec[2], value)
+        return result
+
+    def _write_dbf_record(self, record, values, specs):
+        """把 values 中属于该表的字段写回记录"""
+        import dbf
+        changes = self._coerce_values(values, specs)
+        if changes:
+            dbf.write(record, **changes)
+
+    @staticmethod
+    def _template_key(township, village, forest_class, plot_no):
+        """模板记录匹配键：乡/分场 + 村/站 + 林班 + 小班号（去掉 DBF 补位空格）"""
+        def norm(value):
+            text = str(value if value is not None else "").strip()
+            if text.endswith(".0") and text[:-2].isdigit():
+                text = text[:-2]
+            return text
+        return (norm(township), norm(village), norm(forest_class), norm(plot_no))
+
+    @staticmethod
+    def _template_base_record(groups, key):
+        """为新增小班找一条参照记录（同乡/村/林班优先）"""
+        township, village, forest_class, _ = key
+        for other_key, records in groups.items():
+            if records and other_key[:3] == (township, village, forest_class):
+                return records[0]
+        for records in groups.values():
+            if records:
+                return records[0]
+        return None
+
+    @staticmethod
+    def _template_make_no(base_no, base_plot_no, new_plot_no):
+        """按原 NO 的小班号片段生成新小班的 NO（保持原有补零宽度）"""
+        base_no = str(base_no or "")
+        new_plot_no = str(new_plot_no if new_plot_no is not None else "").strip()
+        base_plot_no = str(base_plot_no or "").strip()
+        if not base_no or not new_plot_no:
+            return base_no
+        index = base_no.rfind(base_plot_no) if base_plot_no else -1
+        if index < 0:
+            return base_no
+        start, end = index, index
+        while start > 0 and base_no[start - 1].isdigit():
+            start -= 1
+        while end < len(base_no) and base_no[end].isdigit():
+            end += 1
+        segment = base_no[start:end]
+        return base_no[:start] + new_plot_no.rjust(len(segment), "0") + base_no[end:]
+
+    @staticmethod
+    def _species_equivalent(old_value, new_value):
+        """判断模板树种（如"尾叶桉"）与新值（如"桉树"）是否为同一类"""
+        old = str(old_value or "").replace(" ", "")
+        new = str(new_value or "").replace(" ", "")
+        if not old or not new:
+            return False
+        if old == new:
+            return True
+        if "杉" in old:
+            generic = "杉木"
+        elif "松" in old:
+            generic = "松木"
+        elif "桉" in old:
+            generic = "桉树"
+        elif "阔" in old:
+            generic = "软阔"
+        else:
+            generic = old
+        return generic == new
+
+    def _template_filter_changes(self, values, original):
+        """未真正改动的字段不写回：通用树种名、模板中原为空的数值"""
+        result = dict(values)
+        original = original or {}
+        for field in ("SZ", "GXSZ"):
+            if field in result and self._species_equivalent(original.get(field), result[field]):
+                result.pop(field)
+        for field, value in list(result.items()):
+            if field in ("SZ", "GXSZ"):
+                continue
+            if original.get(field) in (None, "") and value in (None, "", 0, 0.0, "0"):
+                result.pop(field)
+        return result
+
+    @staticmethod
+    def _basic_value(basic_info, key):
+        """读取小班基础信息，兼容「乡/分场」与「乡(分场)」两种字段写法"""
+        basic_info = basic_info or {}
+        candidates = [key]
+        if "/" in key:
+            head, tail = key.split("/", 1)
+            candidates.append(f"{head}({tail})")
+        for name in candidates:
+            value = basic_info.get(name)
+            if value not in (None, ""):
+                return value
+        return basic_info.get(key, "")
+
+    def _template_xb_values(self, basic_info, update_info):
+        """应用字段值 -> fqxbsj.dbf 字段值"""
+        values = {}
+        for dbf_name, app_key in self._XB_FIELD_MAP:
+            values[dbf_name] = self._basic_value(basic_info, app_key)
+        for dbf_name, app_key in self._UPDATE_FIELD_MAP:
+            values[dbf_name] = (update_info or {}).get(app_key, "")
+        return values
+
+    def _template_yd_values(self, basic_info, survey_row, context):
+        """应用字段值 -> fqydsj.dbf 字段值"""
+        basic_info = basic_info or {}
+        survey_row = survey_row or {}
+        samples = [tuple(s) for s in (survey_row.get("samples") or []) if s]
+        if not samples:
+            for i in range(1, 4):
+                diameter = survey_row.get(f"胸径{i}")
+                height = survey_row.get(f"树高{i}")
+                if diameter in (None, "") and height in (None, ""):
+                    continue
+                samples.append((diameter or 0, height or 0))
+
+        values = {
+            "XM": self._basic_value(basic_info, "乡/分场"),
+            "CM": self._basic_value(basic_info, "村/站"),
+            "LBH": self._basic_value(basic_info, "林班"),
+            "DCXB": self._basic_value(basic_info, "小班号"),
+            "BZDH": survey_row.get("标准地号", 1),
+            "BZDMJ": basic_info.get("plot_area", 600),
+            "JCSZ": survey_row.get("检尺树种") or self._basic_value(basic_info, "优势树种"),
+            "JJ": survey_row.get("径阶(cm)", survey_row.get("diameter_class", 0)),
+            "JCLX": survey_row.get("检尺类型") or "采伐",
+            "YCZS": survey_row.get("用材株数", survey_row.get("count_used", 0)),
+            "BYCZS": survey_row.get("半用材株数", survey_row.get("count_half", 0)),
+            "XCZS": survey_row.get("薪材株数", survey_row.get("count_fuel", 0)),
+        }
+        if (context or {}).get("NO"):
+            values["NO"] = context["NO"]
+        values["ZSHJ"] = int(self._to_float(values["YCZS"]) or 0) + \
+            int(self._to_float(values["BYCZS"]) or 0) + \
+            int(self._to_float(values["XCZS"]) or 0)
+        for i in range(1, 4):
+            if i - 1 < len(samples):
+                diameter, height = samples[i - 1]
+            else:
+                diameter, height = 0, 0
+            values[f"D{i}"] = diameter
+            values[f"H{i}"] = height
+        return values
+
+    def save_to_template(self, template_dir, all_subcomps_data):
+        """把「数据录入」中的增删改同步写回模板文件夹的 DBF 文件。
+
+        按「乡/分场 + 村/站 + 林班 + 小班号」匹配模板中小班：
+        已存在则更新，新增则追加，被删除则移除；检尺数据按径阶同步。
+        写入前会把原文件备份为 *.dbf.bak。返回 (是否成功, 说明文本)。
+        """
+        import shutil
+        try:
+            import dbf
+        except ImportError:
+            return False, "缺少 dbf 组件，无法写入模板"
+
+        if not template_dir or not os.path.isdir(template_dir):
+            return False, "模板文件夹不存在"
+        xb_path = os.path.join(template_dir, "fqxbsj.dbf")
+        yd_path = os.path.join(template_dir, "fqydsj.dbf")
+        if not os.path.exists(xb_path):
+            return False, "模板文件夹中未找到 fqxbsj.dbf"
+        if not all_subcomps_data:
+            return False, "当前没有可同步的小班数据"
+
+        try:
+            shutil.copyfile(xb_path, xb_path + ".bak")
+            if os.path.exists(yd_path):
+                shutil.copyfile(yd_path, yd_path + ".bak")
+        except OSError as e:
+            return False, f"备份模板失败：{e}"
+
+        try:
+            xb_table = dbf.Table(xb_path, codepage="cp936")
+            xb_table.open(dbf.READ_WRITE)
+        except Exception as e:
+            return False, f"无法打开 fqxbsj.dbf：{e}"
+
+        current_keys = set()
+        context_by_key = {}
+        try:
+            specs = self._dbf_field_specs(xb_table)
+            names = list(xb_table.field_names)
+            groups = {}
+            for record in xb_table:
+                key = self._template_key(
+                    self._dbf_value(record, names, "XM"),
+                    self._dbf_value(record, names, "CM"),
+                    self._dbf_value(record, names, "LBH"),
+                    self._dbf_value(record, names, "DCXB"),
+                )
+                if not any(key):
+                    continue
+                groups.setdefault(key, []).append(record)
+
+            for item in all_subcomps_data:
+                basic_info = item.get("basic_info", {}) or {}
+                update_info = item.get("update_info", {}) or {}
+                key = self._template_key(
+                    self._basic_value(basic_info, "乡/分场"),
+                    self._basic_value(basic_info, "村/站"),
+                    self._basic_value(basic_info, "林班"),
+                    self._basic_value(basic_info, "小班号"),
+                )
+                if not any(key):
+                    continue
+                current_keys.add(key)
+                values = self._template_xb_values(basic_info, update_info)
+
+                existing = groups.get(key)
+                if existing:
+                    target = existing[0]
+                    original = {name: self._dbf_value(target, names, name) for name in names}
+                    self._write_dbf_record(
+                        target, self._template_filter_changes(values, original), specs)
+                    context = {name: self._dbf_value(target, names, name)
+                               for name in ("NO", "XH", "CH", "JYB", "ZYXB")}
+                else:
+                    base = self._template_base_record(groups, key)
+                    data = {}
+                    original = {}
+                    if base is not None:
+                        for name in names:
+                            data[name] = self._dbf_value(base, names, name)
+                        original = dict(data)
+                        base_no = str(data.get("NO", "") or "")
+                        base_plot_no = self._dbf_value(base, names, "DCXB")
+                        if base_no:
+                            data["NO"] = self._template_make_no(
+                                base_no, base_plot_no, self._basic_value(basic_info, "小班号"))
+                    data.update({name: value for name, value in values.items() if name in specs})
+                    # 树种只被映射成通用名时，保留参照记录里的具体树种
+                    for field in ("SZ", "GXSZ"):
+                        if self._species_equivalent(original.get(field), data.get(field)):
+                            data[field] = original.get(field)
+                    xb_table.append(self._coerce_values(data, specs))
+                    context = {name: data.get(name) for name in ("NO", "XH", "CH", "JYB", "ZYXB")}
+                context_by_key[key] = context
+
+            # 数据录入里已删除的小班：同步删除模板中的对应记录
+            for key, records in groups.items():
+                if key in current_keys:
+                    continue
+                for record in records:
+                    dbf.delete(record)
+            xb_table.pack()
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return False, f"写入 fqxbsj.dbf 失败：{e}"
+        finally:
+            try:
+                xb_table.close()
+            except Exception:
+                pass
+
+        if os.path.exists(yd_path):
+            try:
+                yd_table = dbf.Table(yd_path, codepage="cp936")
+                yd_table.open(dbf.READ_WRITE)
+            except Exception as e:
+                return True, f"小班数据已同步，但 fqydsj.dbf 打开失败：{e}"
+            try:
+                yd_specs = self._dbf_field_specs(yd_table)
+                yd_names = list(yd_table.field_names)
+                yd_groups = {}
+                for record in yd_table:
+                    key = self._template_key(
+                        self._dbf_value(record, yd_names, "XM"),
+                        self._dbf_value(record, yd_names, "CM"),
+                        self._dbf_value(record, yd_names, "LBH"),
+                        self._dbf_value(record, yd_names, "DCXB"),
+                    )
+                    if not any(key):
+                        continue
+                    diameter_class = self._to_float(self._dbf_value(record, yd_names, "JJ"))
+                    yd_groups.setdefault(key, {}).setdefault(diameter_class, []).append(record)
+
+                for item in all_subcomps_data:
+                    basic_info = item.get("basic_info", {}) or {}
+                    key = self._template_key(
+                        self._basic_value(basic_info, "乡/分场"),
+                        self._basic_value(basic_info, "村/站"),
+                        self._basic_value(basic_info, "林班"),
+                        self._basic_value(basic_info, "小班号"),
+                    )
+                    if not any(key):
+                        continue
+                    wanted = {}
+                    for row in item.get("survey_data", []) or []:
+                        diameter_class = self._to_float(row.get("径阶(cm)", row.get("diameter_class")))
+                        if diameter_class is None:
+                            continue
+                        wanted[diameter_class] = row
+                    existing = yd_groups.get(key, {})
+                    context = context_by_key.get(key, {})
+                    for diameter_class, row in wanted.items():
+                        values = self._template_yd_values(basic_info, row, context)
+                        records = existing.get(diameter_class)
+                        if records:
+                            self._write_dbf_record(records[0], values, yd_specs)
+                            for extra in records[1:]:
+                                dbf.delete(extra)
+                        else:
+                            data = dict(values)
+                            for name, value in context.items():
+                                if name not in data and value not in (None, ""):
+                                    data[name] = value
+                            yd_table.append(self._coerce_values(data, yd_specs))
+                    # 该小班已删掉的径阶
+                    for diameter_class, records in existing.items():
+                        if diameter_class in wanted:
+                            continue
+                        for record in records:
+                            dbf.delete(record)
+                # 已删除小班的全部检尺记录
+                for key, by_class in yd_groups.items():
+                    if key in current_keys:
+                        continue
+                    for records in by_class.values():
+                        for record in records:
+                            dbf.delete(record)
+                yd_table.pack()
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                return True, f"小班数据已同步，但 fqydsj.dbf 写入失败：{e}"
+            finally:
+                try:
+                    yd_table.close()
+                except Exception:
+                    pass
+
+        return True, f"模板已同步（{len(current_keys)} 个小班）"
 
     def backup_to_zip(self, target_path):
         import shutil

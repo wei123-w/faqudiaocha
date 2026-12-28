@@ -334,6 +334,8 @@ class TemplateMgmtWidget(QWidget):
         if data:
             main_win = self.window()
             main_win.apply_history_item({'all_subcomps_data': data, 'results': [], 'summary': {}})
+            # 记录模板来源，保存数据时把增删改同步回该文件夹的 DBF
+            main_win.current_template_dir = dir_path
             main_win.nav_bar.setCurrentRow(3)  # 跳转到「数据录入」
             show_toast(main_win, f"已成功加载 {len(data)} 个小班的数据")
         else:

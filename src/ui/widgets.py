@@ -149,6 +149,7 @@ class MainWindow(QMainWindow):
         self.current_results = None
         self.current_summary = None
         self.current_history_path = ""
+        self.current_template_dir = ""  # 从模板库加载的模板文件夹（保存时同步增删改）
 
         self._setup_ui()
         self._connect_signals()
@@ -584,6 +585,18 @@ class MainWindow(QMainWindow):
         self.history_widget.refresh_history()
         self.statusBar().showMessage(f"已保存 {len(all_data)} 个小班数据")
 
+        # 从模板库加载的模板：把小班的增删改同步写回模板文件夹的 DBF
+        if self.current_template_dir:
+            ok, message = self.data_manager.save_to_template(self.current_template_dir, all_data)
+            if ok:
+                show_toast(self, message)
+                self.statusBar().showMessage(message)
+            else:
+                QMessageBox.warning(
+                    self, "模板同步失败",
+                    f"数据已保存，但写回模板失败：\n{self.current_template_dir}\n\n{message}"
+                )
+
     def load_from_recent(self, item):
         self.apply_history_item(item.data(Qt.ItemDataRole.UserRole))
 
@@ -633,6 +646,8 @@ class MainWindow(QMainWindow):
             return
         filename = item.get("filename", "")
         self.current_history_path = os.path.join(self.data_manager.data_dir, filename) if filename else ""
+        # 加载历史记录不等于打开模板，避免保存时误写回模板文件夹
+        self.current_template_dir = ""
 
         # 支持多小班数据
         if 'all_subcomps_data' in item:
