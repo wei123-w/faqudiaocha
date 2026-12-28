@@ -18,7 +18,6 @@ class SubcompManager(QWidget):
     subcomp_added = pyqtSignal(int)  # 小班添加信号
     subcomp_removed = pyqtSignal(int)  # 小班删除信号
     subcomp_selected = pyqtSignal(int)  # 小班选中信号
-    save_requested = pyqtSignal()  # 保存当前录入数据到本地会话
 
     def __init__(self, app_config=None, parent=None):
         super().__init__(parent)
@@ -53,12 +52,6 @@ class SubcompManager(QWidget):
         toolbar_layout.addWidget(self.btn_add)
         
         toolbar_layout.addStretch()
-
-        self.btn_save_session = ModernButton("保存数据")
-        self.btn_save_session.setFixedHeight(36)
-        self.btn_save_session.setToolTip("保存当前录入的数据到本地，下次启动程序会自动恢复到数据录入页")
-        self.btn_save_session.clicked.connect(self.save_requested.emit)
-        toolbar_layout.addWidget(self.btn_save_session)
 
         self.btn_import_dbf = GhostButton("导入DBF")
         self.btn_import_dbf.setFixedHeight(36)

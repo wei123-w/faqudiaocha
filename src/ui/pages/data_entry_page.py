@@ -86,7 +86,6 @@ class DataEntryWidget(QWidget):
         self.subcomp_manager = SubcompManager(
             app_config=self.data_manager.app_config if self.data_manager else None
         )
-        self.subcomp_manager.save_requested.connect(self.save_session)
         layout.addWidget(self.subcomp_manager, 1)
         
         # 底部操作栏
@@ -230,14 +229,14 @@ class DataEntryWidget(QWidget):
         return all_data
     
     def save_data(self):
-        """保存数据"""
+        """保存数据：更新内存数据并写入本地会话（历史记录与模板同步由主窗口负责）"""
         all_data = self.gather_data_from_ui()
         if not all_data:
             QMessageBox.warning(self, "提示", "请先录入数据！")
             return
         
         self.all_subcomps_data = all_data
-        show_toast(self, f"已保存 {len(all_data)} 个小班的数据")
+        self._write_session(all_data)
 
     # ─────────── 本地会话（重启后恢复） ───────────
 
@@ -251,13 +250,8 @@ class DataEntryWidget(QWidget):
             base_dir = os.path.join(_default_base_dir(), "data")
         return os.path.join(base_dir, "session", "current.json")
 
-    def save_session(self):
-        """保存当前录入数据到本地，下次启动自动恢复（不写入历史记录）"""
-        all_data = self.gather_data_from_ui()
-        if not all_data:
-            QMessageBox.warning(self, "提示", "当前没有可保存的数据。")
-            return
-
+    def _write_session(self, all_data):
+        """把当前录入数据写入本地会话文件，下次启动自动恢复（不写入历史记录）"""
         payload = {
             "saved_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "all_subcomps_data": all_data,
@@ -269,10 +263,8 @@ class DataEntryWidget(QWidget):
                 json.dump(payload, f, ensure_ascii=False, indent=2)
         except OSError as e:
             QMessageBox.warning(self, "保存失败", f"无法写入本地数据文件：\n{path}\n\n{e}")
-            return
-
-        self.all_subcomps_data = all_data
-        show_toast(self, f"已保存 {len(all_data)} 个小班的数据 · 下次启动自动恢复")
+            return False
+        return True
 
     def restore_session(self):
         """启动时恢复上次保存的录入数据，返回 (是否恢复, 保存时间, 小班数)"""
