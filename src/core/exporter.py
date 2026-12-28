@@ -577,13 +577,13 @@ class Exporter:
         df = df.sort_values(['town', 'village', 'linban', '_sub_num', '_sub_text'])
 
         # 5. 表头：使用 Paragraph 封装长文本，彻底避空重叠
-        h_style = ParagraphStyle('HStyle', parent=self.center_style, fontName='NSimSun', fontSize=6.5, leading=7)
+        h_style = ParagraphStyle('HStyle', parent=self.center_style, fontName='NSimSun', fontSize=6.5, leading=9)
         def p(text): return Paragraph(text, h_style)
 
         # 2 行表头，25 列，与 col_w 严格对齐
         header = [
             # 第 1 行：大类
-            [p("乡（分场）"), p("村（站）"), p("林<br/>班"), p("经<br/>营<br/>班"), p("调查<br/>小班"), p("作业<br/>小班"), p("林 权<br/>证 号"), p("作业<br/>面积"), p("林<br/>种"), p("树<br/>种"), p("起<br/>源"), p("林<br/>龄"), p("郁<br/>闭<br/>度"), p("平  均"), "", p("天 然<br/>更 新<br/>等 级"), p("公 顷<br/>蓄 积"), p("采    伐"), "", p("出    材    量"), "", "", p("更    新"), "", ""],
+            [p("乡（分场）"), p("村（站）"), p("林<br/>班"), p("经<br/>营<br/>班"), p("调查<br/>小班"), p("作业<br/>小班"), p("林 权<br/>证 号"), p("作业<br/>面积"), p("林<br/>种"), p("树<br/>种"), p("起<br/>源"), p("林<br/>龄"), p("郁<br/>闭<br/>度"), p("平   均"), "", p("天 然<br/>更 新<br/>等 级"), p("公 顷<br/>蓄 积"), p("采      伐"), "", p("出      材      量"), "", "", p("更      新"), "", ""],
             # 第 2 行：子类
             [p(""), p(""), p(""), p(""), p(""), p(""), p(""), p(""), p(""), p(""), p(""), p(""), p(""), p("胸径"), p("树高"), p(""), p(""), p("蓄积"), p("株数"), p("合计"), p("规格"), p("小材"), p("方式"), p("树种"), p("时间")],
         ]
