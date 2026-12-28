@@ -86,13 +86,17 @@ class ExportWidget(QWidget):
 
         self.list_extra_reports = QListWidget()
         self.list_extra_reports.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
-        for r in ["《简易伐区调查设计表》"]:
+        for r in ["《简易伐区调查设计表》", "《皆伐树种表》"]:
             item = QListWidgetItem(r)
             item.setCheckState(Qt.CheckState.Unchecked)
             self.list_extra_reports.addItem(item)
 
         self.list_extra_reports.setStyleSheet(self._list_style())
-        self.list_extra_reports.setFixedHeight(54)
+        # 高度按条目数量自适应，避免出现滚动条或条目被裁切
+        row_hint = self.list_extra_reports.sizeHintForRow(0)
+        if row_hint <= 0:
+            row_hint = 44
+        self.list_extra_reports.setFixedHeight(row_hint * self.list_extra_reports.count() + 10)
         extra_layout.addWidget(self.list_extra_reports)
         layout.addWidget(extra_card)
 

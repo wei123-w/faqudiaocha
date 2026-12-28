@@ -916,6 +916,8 @@ class MainWindow(QMainWindow):
                     fp = ""
                     if "简易伐区调查设计表" in name:
                         fp = self.exporter.generate_excel_simple_design(subcomp_list)
+                    elif "皆伐树种表" in name:
+                        fp = self.exporter.generate_excel_cutover_species_table(subcomp_list)
                     elif "登记簿" in name:
                         fp = self.exporter.generate_pdf_registration(subcomp_list)
                     elif "按树种" in name:

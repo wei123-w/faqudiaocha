@@ -6,10 +6,14 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.units import cm
 import os
+from itertools import groupby
 import pandas as pd
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.cell.text import InlineFont
+from openpyxl.styles import Alignment, Border, Font, Side
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.properties import PageSetupProperties
 
 # ── 注册字体 ──
 # 新宋体 (NSimSun) — 用于中文文本
@@ -1244,6 +1248,267 @@ class Exporter:
             ws = base_ws if idx == 0 else wb.copy_worksheet(base_ws)
             ws.title = name
             self._fill_simple_design_sheet(ws, self._simple_design_values(item, job_subcomp))
+
+        wb.save(file_path)
+        return file_path
+
+    # ── 《皆伐树种表》（皆伐伐区调查设计汇总表） ──
+    # 模板中这些列不自动计算，导出后由使用者手动填写（保留模板默认值）
+    _CUTOVER_DEFAULT_COLUMNS = ['主伐', '皆伐', '商品林', '成熟林', '洞班', '黄文明', '水利', '韦金贵', '韦万高']
+
+    def _cutover_species_rows(self, subcomp_list):
+        """按《伐区调查设计汇总表（皆伐）》的同一套算法整理行数据"""
+        rows = []
+        for item in subcomp_list:
+            b = item['data']['basic_info']
+            s = item['summary']
+            u = item['data'].get('update_info', {})
+            results = item['results']
+            species_groups = s.get('species_groups', {})
+
+            if species_groups:
+                main_species = (b.get('优势树种', '') or b.get('species', '')).replace(' ', '')
+                species_keys = {k.replace(' ', ''): k for k in species_groups.keys()}
+                if main_species and main_species in species_keys:
+                    main_species_key = species_keys[main_species]
+                else:
+                    main_species_key = max(
+                        species_groups.items(),
+                        key=lambda kv: kv[1].get('total_count', 0)
+                    )[0]
+
+                for sp_name, sp_data in species_groups.items():
+                    sp_name = sp_data.get('species', sp_name)
+                    is_main = (sp_name == main_species_key)
+                    sp_out = sp_data.get('total_output', 0)
+                    sp_spec = sp_data.get('total_spec', 0)
+                    sp_small = sp_data.get('total_small', 0)
+                    if sp_spec == 0 and sp_small == 0 and sp_out > 0:
+                        sp_spec, sp_small = self._get_timber_split(sp_out, sp_name)
+                    rows.append({
+                        'town': b.get('乡(分场)', '') or b.get('乡/分场', ''),
+                        'village': b.get('村(站)', '') or b.get('村/站', ''),
+                        'linban': str(b.get('林班', '')),
+                        'subcomp': str(b.get('小班号', '')),
+                        'area': float(b.get('小班面积(公顷)', 0)) if is_main else 0,
+                        'species': sp_name,
+                        'origin': b.get('起源', b.get('origin', '人工')),
+                        'age': str(b.get('林龄', '')),
+                        'ybd': float(b.get('郁闭度', 0)),
+                        'avg_d': sp_data.get('avg_d', 0),
+                        'avg_h': sp_data.get('avg_h', 0),
+                        'gxdj': u.get('更新等级', '良'),
+                        'vol_ha': sp_data.get('vol_ha', 0),
+                        'vol_total': sp_data.get('total_accumulation', 0),
+                        'trees_total': sp_data.get('total_trees', 0),
+                        'out_total': sp_out,
+                        'up_mode': u.get('更新方式', '植苗') if is_main else '',
+                        'up_species': u.get('更新树种', '') if is_main else '',
+                        'up_time': u.get('更新时间', '') if is_main else '',
+                        'linzhong': b.get('林种', b.get('linzhong', '一般用材林')) if is_main else '',
+                    })
+            else:
+                # 没有 species_groups 时与汇总表一致：按检尺结果估算平均胸径/树高
+                if results:
+                    valid = [r for r in results if r.get('avg_d', 0) > 0]
+                    if valid:
+                        avg_d = sum(r.get('avg_d', 0) for r in valid) / len(valid)
+                        avg_h = sum(r.get('avg_h', 0) for r in valid) / len(valid)
+                    else:
+                        avg_d = avg_h = 0
+                else:
+                    avg_d = avg_h = 0
+
+                area = float(b.get('小班面积(公顷)', 0))
+                total_count = sum(int(r.get('count_used', 0)) + int(r.get('count_half', 0)) + int(r.get('count_fuel', 0)) for r in results)
+                total_trees = round(total_count * (10000.0 / float(b.get('plot_area', 600))) * float(b.get('小班面积(公顷)', 1.0)))
+
+                rows.append({
+                    'town': b.get('乡(分场)', '') or b.get('乡/分场', ''),
+                    'village': b.get('村(站)', '') or b.get('村/站', ''),
+                    'linban': str(b.get('林班', '')),
+                    'subcomp': str(b.get('小班号', '')),
+                    'area': area,
+                    'species': b.get('优势树种', ''),
+                    'origin': b.get('起源', b.get('origin', '人工')),
+                    'age': str(b.get('林龄', '')),
+                    'ybd': float(b.get('郁闭度', 0)),
+                    'avg_d': avg_d,
+                    'avg_h': avg_h,
+                    'gxdj': u.get('更新等级', '良'),
+                    'vol_ha': (s['total_accumulation'] / area) if area > 0 else 0,
+                    'vol_total': s['total_accumulation'],
+                    'trees_total': total_trees,
+                    'out_total': s['total_output'],
+                    'up_mode': u.get('更新方式', '植苗'),
+                    'up_species': u.get('更新树种', ''),
+                    'up_time': u.get('更新时间', ''),
+                    'linzhong': b.get('林种', b.get('linzhong', '一般用材林')),
+                })
+        return rows
+
+    def generate_excel_cutover_species_table(self, subcomp_list):
+        """生成《皆伐树种表》（皆伐伐区调查设计汇总表）.xlsx，版式按用户提供的模板"""
+        filename = "皆伐树种表.xlsx"
+        file_path = os.path.join(self.output_dir, filename)
+
+        rows = self._cutover_species_rows(subcomp_list)
+
+        def sort_key(row):
+            text = str(row['subcomp']).strip()
+            try:
+                num = (0, float(text), text)
+            except ValueError:
+                num = (1, 0.0, text)
+            return (row['town'], row['village'], row['linban'], num)
+
+        rows.sort(key=sort_key)
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "皆伐伐区调查设计汇总表"
+
+        thin = Side(style='thin', color='FF000000')
+        border = Border(left=thin, right=thin, top=thin, bottom=thin)
+        f_title = Font(name='宋体', size=12)
+        f_body = Font(name='宋体', size=11)
+        c_center = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        c_nowrap = Alignment(horizontal='center', vertical='center')
+
+        # 列宽与模板一致
+        widths = {
+            'A': 8.75, 'B': 7.38, 'C': 4.88, 'D': 8.0, 'E': 15.88, 'F': 7.38, 'G': 6.88,
+            'H': 4.25, 'I': 4.75, 'J': 4.88, 'K': 4.88, 'L': 5.63, 'M': 6.63, 'N': 6.63,
+            'O': 6.13, 'P': 6.63, 'Q': 4.75, 'R': 5.13, 'S': 7.75, 'T': 8.13, 'U': 11.0,
+            'V': 5.13, 'W': 5.13, 'X': 8.13, 'Y': 7.75, 'Z': 9.0, 'AA': 9.0, 'AB': 9.0,
+            'AC': 9.0, 'AD': 9.0, 'AE': 9.0,
+        }
+        for col, width in widths.items():
+            ws.column_dimensions[col].width = width
+
+        # 标题
+        ws.merge_cells('A1:U1')
+        ws['A1'] = "皆伐伐区调查设计汇总表"
+        ws['A1'].font = f_title
+        ws['A1'].alignment = c_nowrap
+        ws.row_dimensions[1].height = 18
+
+        # 县（林场）与单位
+        ws.merge_cells('A2:B2')
+        ws['A2'] = "县（林场）："
+        ws['A2'].font = f_body
+        ws.merge_cells('C2:D2')
+        basic0 = subcomp_list[0]['data']['basic_info'] if subcomp_list else {}
+        ws['C2'] = basic0.get('县(林场)', basic0.get('县/林场', ''))
+        ws['C2'].font = f_body
+        ws['C2'].alignment = c_nowrap
+        ws.merge_cells('Q2:U2')
+        ws['Q2'] = "单位：公顷、立方米、株"
+        ws['Q2'].font = f_body
+        ws['Q2'].alignment = c_nowrap
+        ws.row_dimensions[2].height = 18
+
+        # 两行表头
+        header_top = {
+            'A3': '乡\n（分\n场）', 'B3': '村\n（林\n站）', 'C3': '林\n班', 'D3': '小\n班',
+            'E3': '林\n种', 'F3': '树\n种', 'G3': '起\n源', 'H3': '林\n龄', 'I3': '郁\n闭\n度',
+            'J3': '平均', 'L3': '天\n然\n更\n新\n等\n级', 'M3': '公\n顷\n蓄\n积',
+            'N3': '采伐', 'R3': '迹地更新', 'V3': '采伐类型', 'W3': '采伐方式',
+            'X3': '森林类别', 'Y3': '龄组', 'Z3': '小地名', 'AA3': '东至', 'AB3': '南至',
+            'AC3': '西至', 'AD3': '北至', 'AE3': '备注',
+        }
+        header_sub = {
+            'J4': '直\n径', 'K4': '树\n高', 'N4': '面\n积', 'O4': '蓄\n积', 'P4': '株\n数',
+            'Q4': '出\n材', 'R4': '方\n式', 'S4': '树\n种', 'T4': '株数', 'U4': '时\n间',
+        }
+        header_merges = [
+            'A3:A4', 'B3:B4', 'C3:C4', 'D3:D4', 'E3:E4', 'F3:F4', 'G3:G4', 'H3:H4', 'I3:I4',
+            'J3:K3', 'L3:L4', 'M3:M4', 'N3:Q3', 'R3:U3', 'V3:V4', 'W3:W4', 'X3:X4', 'Y3:Y4',
+            'Z3:Z4', 'AA3:AA4', 'AB3:AB4', 'AC3:AC4', 'AD3:AD4', 'AE3:AE4',
+        ]
+        for rng in header_merges:
+            ws.merge_cells(rng)
+        for addr, text in list(header_top.items()) + list(header_sub.items()):
+            ws[addr] = text
+            ws[addr].font = f_body
+            ws[addr].alignment = c_center
+        ws.row_dimensions[3].height = 15
+        ws.row_dimensions[4].height = 75
+
+        def rnd(value, digits):
+            try:
+                number = float(value or 0)
+            except (TypeError, ValueError):
+                return None
+            return round(number, digits)
+
+        def write_data_row(row_index, row):
+            values = [
+                row['town'], row['village'], row['linban'], row['subcomp'],
+                row['linzhong'] or None, row['species'], row['origin'], row['age'],
+                rnd(row['ybd'], 1), rnd(row['avg_d'], 1), rnd(row['avg_h'], 1),
+                row['gxdj'], rnd(row['vol_ha'], 1),
+                rnd(row['area'], 1) or None,
+                rnd(row['vol_total'], 0), rnd(row['trees_total'], 0),
+                rnd(row['out_total'], 0) or None,
+                row['up_mode'] or None, row['up_species'] or None, None, row['up_time'] or None,
+            ] + list(self._CUTOVER_DEFAULT_COLUMNS) + [None]
+            for col_index, value in enumerate(values, start=1):
+                cell = ws.cell(row=row_index, column=col_index, value=value)
+                cell.font = f_body
+                cell.alignment = c_center
+                letter = get_column_letter(col_index)
+                if letter in ('I', 'J', 'K', 'M', 'N'):
+                    cell.number_format = '0.0'
+                elif letter in ('O', 'P', 'Q'):
+                    cell.number_format = '0'
+            ws.row_dimensions[row_index].height = 20
+
+        row_index = 5
+        grouped = []
+        for town, group in groupby(rows, key=lambda r: r['town']):
+            grouped.append((town, list(group)))
+
+        for town, group in grouped:
+            for row in group:
+                write_data_row(row_index, row)
+                row_index += 1
+
+            # 乡合计行（模板中的“乡名 + 合计”行）
+            totals = {
+                'area': sum(float(r['area'] or 0) for r in group),
+                'vol_total': sum(float(r['vol_total'] or 0) for r in group),
+                'trees_total': sum(float(r['trees_total'] or 0) for r in group),
+                'out_total': sum(float(r['out_total'] or 0) for r in group),
+            }
+            total_values = {1: town, 2: "合计", 14: rnd(totals['area'], 1),
+                            15: rnd(totals['vol_total'], 0), 16: rnd(totals['trees_total'], 0),
+                            17: rnd(totals['out_total'], 0)}
+            for col_index, value in total_values.items():
+                cell = ws.cell(row=row_index, column=col_index, value=value)
+                cell.font = f_body
+                cell.alignment = c_center
+                if col_index == 14:
+                    cell.number_format = '0.0'
+                elif col_index in (15, 16, 17):
+                    cell.number_format = '0'
+            ws.row_dimensions[row_index].height = 20
+            row_index += 1
+
+        last_row = row_index - 1
+
+        # 整表加细边框
+        for r in range(3, last_row + 1):
+            for c in range(1, 32):
+                ws.cell(row=r, column=c).border = border
+
+        # 页面设置：A3 横向、按宽度缩放到一页
+        ws.page_setup.orientation = 'landscape'
+        ws.page_setup.paperSize = 8  # A3
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+        ws.print_area = f"A1:AE{last_row}"
 
         wb.save(file_path)
         return file_path
