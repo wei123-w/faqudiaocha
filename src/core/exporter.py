@@ -527,12 +527,12 @@ class Exporter:
                 total_count = sum(int(r.get('count_used', 0)) + int(r.get('count_half', 0)) + int(r.get('count_fuel', 0)) for r in results)
                 total_trees_scaled = round(total_count * (10000.0 / float(b.get('plot_area', 600))) * float(b.get('小班面积(公顷)', 1.0)))
                 
-                vol_ha = s['total_accumulation'] / float(b.get('小班面积(公顷)', 1.0)) if float(b.get('小班面积(公顷)', 0)) > 0 else 0
+                vol_ha = s.get('total_accumulation', 0) / float(b.get('小班面积(公顷)', 1.0)) if float(b.get('小班面积(公顷)', 0)) > 0 else 0
                 species_name = b.get('优势树种', '杉木')
                 spec = s.get('total_spec', 0)
                 small = s.get('total_small', 0)
                 if spec == 0 and small == 0:
-                    spec, small = self._get_timber_split(s['total_output'], species_name)
+                    spec, small = self._get_timber_split(s.get('total_output', 0), species_name)
                 
                 df_list.append({
                     'town': b.get('乡(分场)', '') or b.get('乡/分场', ''), 
@@ -550,9 +550,9 @@ class Exporter:
                     'avg_h': avg_h, 
                     'gxdj': u.get('更新等级', '良'), 
                     'vol_ha': vol_ha, 
-                    'vol_total': s['total_accumulation'], 
+                    'vol_total': s.get('total_accumulation', 0), 
                     'trees_total': total_trees_scaled,
-                    'out_total': s['total_output'], 
+                    'out_total': s.get('total_output', 0), 
                     'out_spec': spec, 
                     'out_small': small,
                     'up_mode': u.get('更新方式', '植苗'), 
@@ -773,16 +773,16 @@ class Exporter:
                 spec = s.get('total_spec', 0)
                 small = s.get('total_small', 0)
                 if spec == 0 and small == 0:
-                    spec, small = self._get_timber_split(s['total_output'], species_name)
+                    spec, small = self._get_timber_split(s.get('total_output', 0), species_name)
                 
                 records.append({
                     'town': b.get('乡(分场)', '') or b.get('乡/分场', ''),
                     'village': b.get('村(站)', '') or b.get('村/站', ''),
                     'species': b.get('优势树种', ''),
                     'area': float(b.get('小班面积(公顷)', 0)),
-                    'v': s['total_accumulation'],
+                    'v': s.get('total_accumulation', 0),
                     'trees': total_trees_scaled,
-                    'out': s['total_output'],
+                    'out': s.get('total_output', 0),
                     'out_spec': spec,
                     'out_small': small
                 })
@@ -946,7 +946,7 @@ class Exporter:
                 spec_v = r.get('spec_output', 0)
                 small_v = r.get('small_output', 0)
                 if spec_v == 0 and small_v == 0:
-                    spec_v, small_v = self._get_timber_split(r['output_total'], species_name)
+                    spec_v, small_v = self._get_timber_split(r.get('output_total', 0), species_name)
                 
                 v_total = r.get('v_total', 0)
                 spec_rate = float(r.get('spec_rate', (spec_v / v_total if v_total > 0 else 0)))
@@ -1336,10 +1336,10 @@ class Exporter:
                     'avg_d': avg_d,
                     'avg_h': avg_h,
                     'gxdj': u.get('更新等级', '良'),
-                    'vol_ha': (s['total_accumulation'] / area) if area > 0 else 0,
-                    'vol_total': s['total_accumulation'],
+                    'vol_ha': (s.get('total_accumulation', 0) / area) if area > 0 else 0,
+                    'vol_total': s.get('total_accumulation', 0),
                     'trees_total': total_trees,
-                    'out_total': s['total_output'],
+                    'out_total': s.get('total_output', 0),
                     'up_mode': u.get('更新方式', '植苗'),
                     'up_species': u.get('更新树种', ''),
                     'up_time': u.get('更新时间', ''),
