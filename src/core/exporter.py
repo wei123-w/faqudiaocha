@@ -796,8 +796,8 @@ class Exporter:
             return Paragraph(text, h_style)
         h_style = ParagraphStyle('HStyle', parent=self.center_style, fontName='NSimSun', fontSize=10, leading=10)
         header = [
-            [p("乡（分场）"), p("村（站）"), p("树  种"), p("作业<br/>面积"), p("采  伐"), "", p("出  材  量")],
-            ["", "", "", "", p("蓄积"), p("株数"), p("合计"), p("规格"), p("小材")],
+            [p("乡（分场）"), p("村（站）"), p("树  种"), p("作 业<br/>面 积"), p("采  伐"), "", p("出  材  量")],
+            ["", "", "", "", p("蓄 积"), p("株 数"), p("合 计"), p("规 格"), p("小 材")],
         ]
         table_data = header.copy()
 
