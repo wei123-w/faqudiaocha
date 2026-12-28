@@ -1372,6 +1372,8 @@ class Exporter:
         border = Border(left=thin, right=thin, top=thin, bottom=thin)
         f_title = Font(name='宋体', size=12)
         f_body = Font(name='宋体', size=11)
+        # 采伐类型等由使用者手填的列，模板中表头为红色
+        f_red = Font(name='宋体', size=11, color='FFFF0000')
         c_center = Alignment(horizontal='center', vertical='center', wrap_text=True)
         c_nowrap = Alignment(horizontal='center', vertical='center')
 
@@ -1428,9 +1430,11 @@ class Exporter:
         ]
         for rng in header_merges:
             ws.merge_cells(rng)
+        # 模板中「采伐类型…备注」这几列表头为红色
+        red_headers = {'V3', 'W3', 'X3', 'Y3', 'Z3', 'AA3', 'AB3', 'AC3', 'AD3', 'AE3'}
         for addr, text in list(header_top.items()) + list(header_sub.items()):
             ws[addr] = text
-            ws[addr].font = f_body
+            ws[addr].font = f_red if addr in red_headers else f_body
             ws[addr].alignment = c_center
         ws.row_dimensions[3].height = 15
         ws.row_dimensions[4].height = 75
@@ -1451,7 +1455,9 @@ class Exporter:
                 rnd(row['area'], 1) or None,
                 rnd(row['vol_total'], 0), rnd(row['trees_total'], 0),
                 rnd(row['out_total'], 0) or None,
-                row['up_mode'] or None, row['up_species'] or None, None, row['up_time'] or None,
+                # 迹地更新株数与采伐株数一致
+                row['up_mode'] or None, row['up_species'] or None,
+                rnd(row['trees_total'], 0), row['up_time'] or None,
             ] + list(self._CUTOVER_DEFAULT_COLUMNS) + [None]
             for col_index, value in enumerate(values, start=1):
                 cell = ws.cell(row=row_index, column=col_index, value=value)
@@ -1460,7 +1466,7 @@ class Exporter:
                 letter = get_column_letter(col_index)
                 if letter in ('I', 'J', 'K', 'M', 'N'):
                     cell.number_format = '0.0'
-                elif letter in ('O', 'P', 'Q'):
+                elif letter in ('O', 'P', 'Q', 'T'):
                     cell.number_format = '0'
             ws.row_dimensions[row_index].height = 20
 
