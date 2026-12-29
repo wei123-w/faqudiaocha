@@ -269,6 +269,7 @@ class DataManager:
                 return None
 
             survey_by_key = {}
+            plot_areas = {}  # 小班 -> {标准地号: 标准地面积}
             for row in yd_table:
                 no = str(row.get("NO", "")).strip()
                 dcxb = str(row.get("DCXB", "")).strip()
@@ -282,13 +283,23 @@ class DataManager:
                 if key not in survey_by_key:
                     survey_by_key[key] = {}
 
+                # 同一小班可能有多个标准地（BZDH），同一径阶按标准地分别加载，避免检尺数据被合并丢失
                 jj = float(row.get("JJ", 0))
-                if jj not in survey_by_key[key]:
-                    survey_by_key[key][jj] = {
-                        "标准地号": int(row.get("BZDH", 1)),
+                try:
+                    plot_no = int(float(row.get("BZDH", 1) or 1))
+                except (TypeError, ValueError):
+                    plot_no = 1
+                plot_area = float(row.get("BZDMJ", 600) or 600)
+                plot_areas.setdefault(key, {})[plot_no] = plot_area
+                row_key = (plot_no, jj,
+                           str(row.get("JCSZ", "") or row.get("CLSZ", "") or "").strip(),
+                           str(row.get("JCLX", "") or row.get("CLLX", "") or "").strip())
+                if row_key not in survey_by_key[key]:
+                    survey_by_key[key][row_key] = {
+                        "标准地号": plot_no,
                         "径阶(cm)": jj,
-                        "检尺树种": str(row.get("JCSZ", "") or row.get("CLSZ", "") or "").strip(),
-                        "检尺类型": str(row.get("JCLX", "") or row.get("CLLX", "") or "").strip(),
+                        "检尺树种": row_key[2],
+                        "检尺类型": row_key[3],
                         "用材株数": 0,
                         "半用材株数": 0,
                         "薪材株数": 0,
@@ -299,24 +310,24 @@ class DataManager:
                         "胸径3": clean_val(row.get("D3")),
                         "树高3": clean_val(row.get("H3")),
                         "diameter_class": jj,
-                        "plot_area": float(row.get("BZDMJ", 600) or 600)
+                        "plot_area": plot_area
                     }
 
-                survey_by_key[key][jj]["用材株数"] += int(row.get("YCZS", 0) or 0)
-                survey_by_key[key][jj]["半用材株数"] += int(row.get("BYCZS", 0) or 0)
-                survey_by_key[key][jj]["薪材株数"] += int(row.get("XCZS", 0) or 0)
-                survey_by_key[key][jj]["count_used"] = survey_by_key[key][jj]["用材株数"]
-                survey_by_key[key][jj]["count_half"] = survey_by_key[key][jj]["半用材株数"]
-                survey_by_key[key][jj]["count_fuel"] = survey_by_key[key][jj]["薪材株数"]
+                survey_by_key[key][row_key]["用材株数"] += int(row.get("YCZS", 0) or 0)
+                survey_by_key[key][row_key]["半用材株数"] += int(row.get("BYCZS", 0) or 0)
+                survey_by_key[key][row_key]["薪材株数"] += int(row.get("XCZS", 0) or 0)
+                survey_by_key[key][row_key]["count_used"] = survey_by_key[key][row_key]["用材株数"]
+                survey_by_key[key][row_key]["count_half"] = survey_by_key[key][row_key]["半用材株数"]
+                survey_by_key[key][row_key]["count_fuel"] = survey_by_key[key][row_key]["薪材株数"]
 
                 for i in range(1, 4):
                     d_key, h_key = f"D{i}", f"H{i}"
                     ui_d_key, ui_h_key = f"胸径{i}", f"树高{i}"
                     val_d = clean_val(row.get(d_key))
                     val_h = clean_val(row.get(h_key))
-                    if val_d and not survey_by_key[key][jj][ui_d_key]:
-                        survey_by_key[key][jj][ui_d_key] = val_d
-                        survey_by_key[key][jj][ui_h_key] = val_h
+                    if val_d and not survey_by_key[key][row_key][ui_d_key]:
+                        survey_by_key[key][row_key][ui_d_key] = val_d
+                        survey_by_key[key][row_key][ui_h_key] = val_h
 
             # 3. 合并小班数据和检尺数据
             result = []
@@ -326,9 +337,13 @@ class DataManager:
 
                 survey_data = []
                 if key in survey_by_key:
-                    survey_data = sorted(survey_by_key[key].values(), key=lambda x: x["径阶(cm)"])
-                    if survey_data and "plot_area" in survey_data[0]:
-                        basic_info["plot_area"] = survey_data[0]["plot_area"]
+                    survey_data = sorted(
+                        survey_by_key[key].values(),
+                        key=lambda x: (x["标准地号"], x["径阶(cm)"])
+                    )
+                    # 样地总面积 = 各标准地面积之和（多标准地时按累计面积缩放）
+                    if plot_areas.get(key):
+                        basic_info["plot_area"] = round(sum(plot_areas[key].values()), 2)
                     # 为每条检尺数据补充默认值
                     species = basic_info.get("优势树种", "杉木")
                     for s in survey_data:
@@ -721,6 +736,11 @@ class DataManager:
             try:
                 yd_specs = self._dbf_field_specs(yd_table)
                 yd_names = list(yd_table.field_names)
+
+                def yd_key(plot_no, diameter_class, species, jclx):
+                    """检尺记录键：标准地号 + 径阶 + 树种 + 检尺类型"""
+                    return (plot_no, diameter_class, (species or "").strip(), (jclx or "").strip())
+
                 yd_groups = {}
                 for record in yd_table:
                     key = self._template_key(
@@ -732,7 +752,11 @@ class DataManager:
                     if not any(key):
                         continue
                     diameter_class = self._to_float(self._dbf_value(record, yd_names, "JJ"))
-                    yd_groups.setdefault(key, {}).setdefault(diameter_class, []).append(record)
+                    plot_no = int(self._to_float(self._dbf_value(record, yd_names, "BZDH")) or 1)
+                    species = str(self._dbf_value(record, yd_names, "JCSZ") or "")
+                    jclx = str(self._dbf_value(record, yd_names, "JCLX") or "")
+                    yd_groups.setdefault(key, {}).setdefault(
+                        yd_key(plot_no, diameter_class, species, jclx), []).append(record)
 
                 for item in all_subcomps_data:
                     basic_info = item.get("basic_info", {}) or {}
@@ -749,12 +773,22 @@ class DataManager:
                         diameter_class = self._to_float(row.get("径阶(cm)", row.get("diameter_class")))
                         if diameter_class is None:
                             continue
-                        wanted[diameter_class] = row
+                        try:
+                            plot_no = int(float(row.get("标准地号", 1) or 1))
+                        except (TypeError, ValueError):
+                            plot_no = 1
+                        species = row.get("检尺树种") or self._basic_value(basic_info, "优势树种")
+                        jclx = row.get("检尺类型") or "采伐"
+                        wanted[yd_key(plot_no, diameter_class, species, jclx)] = row
+                    # 多标准地时按标准地数量均分样地面积，保证写回后累计样地面积不变
+                    plot_count = len({k[0] for k in wanted}) or 1
+                    per_plot_area = round(float(basic_info.get("plot_area", 600) or 600) / plot_count, 2)
                     existing = yd_groups.get(key, {})
                     context = context_by_key.get(key, {})
-                    for diameter_class, row in wanted.items():
+                    for row_key, row in wanted.items():
                         values = self._template_yd_values(basic_info, row, context)
-                        records = existing.get(diameter_class)
+                        values["BZDMJ"] = per_plot_area
+                        records = existing.get(row_key)
                         if records:
                             self._write_dbf_record(records[0], values, yd_specs)
                             for extra in records[1:]:
@@ -765,9 +799,9 @@ class DataManager:
                                 if name not in data and value not in (None, ""):
                                     data[name] = value
                             yd_table.append(self._coerce_values(data, yd_specs))
-                    # 该小班已删掉的径阶
-                    for diameter_class, records in existing.items():
-                        if diameter_class in wanted:
+                    # 该小班已删掉的检尺记录
+                    for row_key, records in existing.items():
+                        if row_key in wanted:
                             continue
                         for record in records:
                             dbf.delete(record)

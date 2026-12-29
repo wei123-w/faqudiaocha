@@ -355,7 +355,7 @@ class Exporter:
 
                 table_data.append([
                     self._p_num(r.get('标准地号', 1), 0, style=self.num_style_s),
-                    self._p_num(basic.get('plot_area', 600), 0, style=self.num_style_s),
+                    self._p_num(r.get('plot_area', basic.get('plot_area', 600)), 0, style=self.num_style_s),
                     Paragraph(r.get('检尺树种', '') or r.get('species', '') or basic.get('优势树种', ''), h_style_s),
                     self._p_num(float(r.get('diameter_class', 0)), 0, style=self.num_style_s),
                     Paragraph(r.get('检尺类型', '') or "采伐", h_style_s),
