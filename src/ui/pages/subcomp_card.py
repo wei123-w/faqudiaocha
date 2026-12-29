@@ -6,7 +6,7 @@ import copy
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea,
     QFormLayout, QGroupBox, QPushButton, QHeaderView, QTableWidgetItem,
-    QMessageBox, QTabWidget, QAbstractItemView
+    QMessageBox, QTabWidget, QAbstractItemView, QApplication
 )
 from PyQt6.QtCore import Qt, QEvent, pyqtSignal
 from PyQt6.QtGui import QFont
@@ -168,21 +168,26 @@ class SubcompCard(QFrame):
         self._install_wheel_guard()
 
     def eventFilter(self, obj, event):
-        """仅当输入框已获得焦点（点击进入）时允许滚轮调值，鼠标悬停时滚轮不改变数值"""
-        if event.type() == QEvent.Type.Wheel and not self._wheel_focused(obj):
+        """输入框不响应鼠标滚轮；滚轮转交给外层滚动区域，保证数据录入页面始终能上下滑动"""
+        if event.type() == QEvent.Type.Wheel:
+            scroll_area = self._enclosing_scroll_area(obj)
+            if scroll_area is not None:
+                QApplication.sendEvent(scroll_area.viewport(), event)
             return True
         return super().eventFilter(obj, event)
 
     @staticmethod
-    def _wheel_focused(obj):
-        """判断输入框（含下拉框的文字输入区）当前是否已获得焦点"""
-        if obj.hasFocus():
-            return True
-        line_edit = obj.lineEdit() if isinstance(obj, ModernComboBox) else None
-        return bool(line_edit is not None and line_edit.hasFocus())
+    def _enclosing_scroll_area(widget):
+        """向上查找最近的 QScrollArea，用于转交滚轮事件"""
+        parent = widget.parentWidget()
+        while parent is not None:
+            if isinstance(parent, QScrollArea):
+                return parent
+            parent = parent.parentWidget()
+        return None
 
     def _install_wheel_guard(self):
-        """输入框仅在获得焦点后才响应滚轮，避免滚动页面时误改数值"""
+        """输入框忽略鼠标滚轮，避免滚动页面时误改数值"""
         widgets = list(self.inputs_basic.values()) + list(self.inputs_update.values())
         widgets.append(self.inp_plot_area)
         for widget in widgets:
