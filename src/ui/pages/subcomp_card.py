@@ -168,13 +168,21 @@ class SubcompCard(QFrame):
         self._install_wheel_guard()
 
     def eventFilter(self, obj, event):
-        """输入框上滚动鼠标滚轮不改变数值，避免误改"""
-        if event.type() == QEvent.Type.Wheel:
+        """仅当输入框已获得焦点（点击进入）时允许滚轮调值，鼠标悬停时滚轮不改变数值"""
+        if event.type() == QEvent.Type.Wheel and not self._wheel_focused(obj):
             return True
         return super().eventFilter(obj, event)
 
+    @staticmethod
+    def _wheel_focused(obj):
+        """判断输入框（含下拉框的文字输入区）当前是否已获得焦点"""
+        if obj.hasFocus():
+            return True
+        line_edit = obj.lineEdit() if isinstance(obj, ModernComboBox) else None
+        return bool(line_edit is not None and line_edit.hasFocus())
+
     def _install_wheel_guard(self):
-        """数据录入的输入框忽略鼠标滚轮，防止滚动页面时误改数值"""
+        """输入框仅在获得焦点后才响应滚轮，避免滚动页面时误改数值"""
         widgets = list(self.inputs_basic.values()) + list(self.inputs_update.values())
         widgets.append(self.inp_plot_area)
         for widget in widgets:
