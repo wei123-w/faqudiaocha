@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (
     QFormLayout, QGroupBox, QPushButton, QHeaderView, QTableWidgetItem,
     QMessageBox, QTabWidget, QAbstractItemView
 )
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QEvent, pyqtSignal
 from PyQt6.QtGui import QFont
 
 from src.ui.components.modern_widgets import (
@@ -164,6 +164,25 @@ class SubcompCard(QFrame):
             }}
         """)
         layout.addWidget(self.status_bar)
+
+        self._install_wheel_guard()
+
+    def eventFilter(self, obj, event):
+        """输入框上滚动鼠标滚轮不改变数值，避免误改"""
+        if event.type() == QEvent.Type.Wheel:
+            return True
+        return super().eventFilter(obj, event)
+
+    def _install_wheel_guard(self):
+        """数据录入的输入框忽略鼠标滚轮，防止滚动页面时误改数值"""
+        widgets = list(self.inputs_basic.values()) + list(self.inputs_update.values())
+        widgets.append(self.inp_plot_area)
+        for widget in widgets:
+            widget.installEventFilter(self)
+            if isinstance(widget, ModernComboBox):
+                line_edit = widget.lineEdit()
+                if line_edit is not None:
+                    line_edit.installEventFilter(self)
 
     def _apply_default_settings(self):
         """使用常规设置填充新增小班的默认值"""
