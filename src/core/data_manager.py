@@ -780,14 +780,15 @@ class DataManager:
                         species = row.get("检尺树种") or self._basic_value(basic_info, "优势树种")
                         jclx = row.get("检尺类型") or "采伐"
                         wanted[yd_key(plot_no, diameter_class, species, jclx)] = row
-                    # 多标准地时按标准地数量均分样地面积，保证写回后累计样地面积不变
+                    # 标准地面积按各标准地自己的面积写回（未单独填写时按标准地数量均分）
                     plot_count = len({k[0] for k in wanted}) or 1
                     per_plot_area = round(float(basic_info.get("plot_area", 600) or 600) / plot_count, 2)
                     existing = yd_groups.get(key, {})
                     context = context_by_key.get(key, {})
                     for row_key, row in wanted.items():
                         values = self._template_yd_values(basic_info, row, context)
-                        values["BZDMJ"] = per_plot_area
+                        row_area = self._to_float(row.get("标准地面积", row.get("plot_area")))
+                        values["BZDMJ"] = row_area if row_area and row_area > 0 else per_plot_area
                         records = existing.get(row_key)
                         if records:
                             self._write_dbf_record(records[0], values, yd_specs)

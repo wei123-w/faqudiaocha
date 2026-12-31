@@ -142,7 +142,7 @@ class SubcompCard(QFrame):
         btn_row.addWidget(self.btn_clear_row)
         
         self.btn_add_row = ModernButton("+ 新增行", color=C["primary"])
-        self.btn_add_row.clicked.connect(lambda: self.table.insertRow(self.table.rowCount()))
+        self.btn_add_row.clicked.connect(self._add_survey_row)
         btn_row.addWidget(self.btn_add_row)
         
         content_layout.addLayout(btn_row)
@@ -358,8 +358,9 @@ class SubcompCard(QFrame):
             return ""
         
         rows = 0
+        diameter_col = self._column_index("径阶(cm)")
         for index in range(self.table.rowCount()):
-            item = self.table.item(index, 2)
+            item = self.table.item(index, diameter_col) if diameter_col >= 0 else None
             if item and item.text().strip():
                 rows += 1
         
@@ -487,22 +488,36 @@ class SubcompCard(QFrame):
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(10)
         
-        # 标准地面积
+        # 标准地面积：先选标准地号，再输入该标准地的面积，自动填入检尺数据中同一标准地号的所有行
         info_row = QHBoxLayout()
+        info_row.addWidget(QLabel("<b>标准地号:</b>"))
+        self.combo_plot_no = ModernComboBox()
+        self.combo_plot_no.setMinimumWidth(72)
+        self.combo_plot_no.addItems(["1"])
+        info_row.addWidget(self.combo_plot_no)
+
         info_row.addWidget(QLabel("<b>标准地面积（平方米）:</b>"))
         self.inp_plot_area = ModernDoubleSpinBox()
         self.inp_plot_area.setRange(0, 10000)
         self.inp_plot_area.setValue(600)
         self.inp_plot_area.setSuffix(" m²")
         info_row.addWidget(self.inp_plot_area)
+
+        hint = QLabel("选择标准地号并输入面积后，自动填入该标准地号的所有检尺行")
+        hint.setStyleSheet(f"color:{C['text_muted']};font-size:11px;")
+        info_row.addWidget(hint)
         info_row.addStretch()
         layout.addLayout(info_row)
-        
-        # 表格 — 13列（标准地面积在表格上方已有输入框）
+
+        self._plot_area_syncing = False
+        self.combo_plot_no.currentTextChanged.connect(self._sync_plot_area_input)
+        self.inp_plot_area.valueChanged.connect(self._apply_plot_area_to_rows)
+
+        # 表格 — 14列（标准地面积按标准地号逐行保存）
         self.table = DataTable()
-        self.table.setColumnCount(13)
+        self.table.setColumnCount(14)
         self.table.setHorizontalHeaderLabels([
-            "标准地号", "检尺树种", "径阶(cm)", "检尺类型",
+            "标准地号", "标准地面积", "检尺树种", "径阶(cm)", "检尺类型",
             "用材株数", "半用材株数", "薪材株数",
             "胸径1", "树高1", "胸径2", "树高2", "胸径3", "树高3"
         ])
@@ -512,11 +527,12 @@ class SubcompCard(QFrame):
         self.table.verticalHeader().setVisible(True)
         self.table.verticalHeader().sectionClicked.connect(self.table.selectRow)
         self.table.horizontalHeader().sectionClicked.connect(self.table.selectColumn)
+        self.table.itemChanged.connect(self._on_table_item_changed)
         # 不拉伸列宽，允许横向滚动
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         # 设置合理的默认列宽（充分利用右侧空间）
-        col_defaults = [80, 100, 90, 90, 85, 85, 85, 75, 75, 75, 75, 75, 75]
+        col_defaults = [80, 90, 100, 90, 90, 85, 85, 85, 75, 75, 75, 75, 75, 75]
         for i, w in enumerate(col_defaults):
             self.table.setColumnWidth(i, w)
         layout.addWidget(self.table)
@@ -577,7 +593,7 @@ class SubcompCard(QFrame):
         """预填充标准径阶模板数据（使用广西田林实际数据）"""
         self.table.setRowCount(0)
         
-        # 列序: 标准地号, 检尺树种, 径阶, 检尺类型, 用材, 半用材, 薪材, 胸径1, 树高1, 胸径2, 树高2, 胸径3, 树高3
+        # 列序: 标准地号, 标准地面积, 检尺树种, 径阶, 检尺类型, 用材, 半用材, 薪材, 胸径1, 树高1, 胸径2, 树高2, 胸径3, 树高3
         default_data = [
             (1, "杉木", 6, "采伐", 5, 4, 0, "6.8", "8.5", "6.3", "8.6", "6.4", "8.1"),
             (1, "杉木", 8, "采伐", 12, 7, 0, "8.9", "9.7", "8.8", "9.9", "8.1", "9.3"),
@@ -588,22 +604,28 @@ class SubcompCard(QFrame):
             (1, "杉木", 18, "采伐", 3, 0, 0, "18.7", "14.5", "18.0", "14.6", "18.2", "14.8"),
         ]
         
+        default_area = self._format_area(self.inp_plot_area.value())
+        self._plot_area_syncing = True
         for rd in default_data:
             row = self.table.rowCount()
             self.table.insertRow(row)
-            self.table.setItem(row, 0, QTableWidgetItem(str(rd[0])))   # 标准地号
-            self.table.setItem(row, 1, QTableWidgetItem(rd[1]))        # 检尺树种
-            self.table.setItem(row, 2, QTableWidgetItem(str(rd[2])))   # 径阶
-            self.table.setItem(row, 3, QTableWidgetItem(rd[3]))        # 检尺类型
-            self.table.setItem(row, 4, QTableWidgetItem(str(rd[4])))   # 用材株数
-            self.table.setItem(row, 5, QTableWidgetItem(str(rd[5])))   # 半用材株数
-            self.table.setItem(row, 6, QTableWidgetItem(str(rd[6])))   # 薪材株数
-            self.table.setItem(row, 7, QTableWidgetItem(rd[7]))        # 胸径1
-            self.table.setItem(row, 8, QTableWidgetItem(rd[8]))        # 树高1
-            self.table.setItem(row, 9, QTableWidgetItem(rd[9]))        # 胸径2
-            self.table.setItem(row, 10, QTableWidgetItem(rd[10]))      # 树高2
-            self.table.setItem(row, 11, QTableWidgetItem(rd[11]))      # 胸径3
-            self.table.setItem(row, 12, QTableWidgetItem(rd[12]))      # 树高3
+            self._set_table_item(row, "标准地号", rd[0])
+            self._set_table_item(row, "标准地面积", default_area)
+            self._set_table_item(row, "检尺树种", rd[1])
+            self._set_table_item(row, "径阶(cm)", rd[2])
+            self._set_table_item(row, "检尺类型", rd[3])
+            self._set_table_item(row, "用材株数", rd[4])
+            self._set_table_item(row, "半用材株数", rd[5])
+            self._set_table_item(row, "薪材株数", rd[6])
+            self._set_table_item(row, "胸径1", rd[7])
+            self._set_table_item(row, "树高1", rd[8])
+            self._set_table_item(row, "胸径2", rd[9])
+            self._set_table_item(row, "树高2", rd[10])
+            self._set_table_item(row, "胸径3", rd[11])
+            self._set_table_item(row, "树高3", rd[12])
+        self._plot_area_syncing = False
+        if hasattr(self, "combo_plot_no"):
+            self._refresh_plot_no_combo()
         
         # 不触发 _on_data_changed，避免 status_bar 未定义
         if hasattr(self, 'status_bar'):
@@ -624,9 +646,12 @@ class SubcompCard(QFrame):
     
     def prefill_diameter_classes(self):
         """预设径阶（2-40cm）"""
+        area_text = self._format_area(self.inp_plot_area.value())
+        self._plot_area_syncing = True
         self.table.setRowCount(0)
         columns = {self._column_index(name): value for name, value in (
-            ("标准地号", "1"), ("检尺树种", ""), ("检尺类型", ""),
+            ("标准地号", "1"), ("标准地面积", area_text),
+            ("检尺树种", ""), ("检尺类型", ""),
             ("用材株数", "0"), ("半用材株数", "0"), ("薪材株数", "0"),
         ) if self._column_index(name) >= 0}
         for d in range(2, 42, 2):
@@ -640,6 +665,8 @@ class SubcompCard(QFrame):
             for col in range(self.table.columnCount()):
                 if self.table.horizontalHeaderItem(col).text() in ("胸径1", "树高1", "胸径2", "树高2", "胸径3", "树高3"):
                     self.table.setItem(row, col, QTableWidgetItem(""))
+        self._plot_area_syncing = False
+        self._refresh_plot_no_combo()
         self._on_data_changed()
 
     def _column_index(self, name):
@@ -654,6 +681,109 @@ class SubcompCard(QFrame):
         if column >= 0:
             self.table.setItem(row, column, QTableWidgetItem(str(value)))
 
+    def _format_area(self, value):
+        """标准地面积显示：整数不带小数"""
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return ""
+        return str(int(number)) if number.is_integer() else f"{number:g}"
+
+    def _refresh_plot_no_combo(self):
+        """按表格中的标准地号刷新顶部下拉框"""
+        std_col = self._column_index("标准地号")
+        if std_col < 0 or not hasattr(self, "combo_plot_no"):
+            return
+        numbers = []
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, std_col)
+            text = item.text().strip() if item else ""
+            if text and text not in numbers:
+                numbers.append(text)
+        try:
+            numbers.sort(key=lambda x: float(x))
+        except ValueError:
+            numbers.sort()
+        if not numbers:
+            numbers = ["1"]
+        current = self.combo_plot_no.currentText().strip()
+        self._plot_area_syncing = True
+        self.combo_plot_no.clear()
+        self.combo_plot_no.addItems(numbers)
+        if current in numbers:
+            self.combo_plot_no.setCurrentText(current)
+        self._plot_area_syncing = False
+        self._sync_plot_area_input()
+
+    def _sync_plot_area_input(self, *args):
+        """切换到某个标准地号时，把该标准地已有的面积带到输入框"""
+        if getattr(self, "_plot_area_syncing", False):
+            return
+        std_no = self.combo_plot_no.currentText().strip()
+        std_col = self._column_index("标准地号")
+        area_col = self._column_index("标准地面积")
+        if not std_no or std_col < 0 or area_col < 0:
+            return
+        for row in range(self.table.rowCount()):
+            std_item = self.table.item(row, std_col)
+            if std_item is None or std_item.text().strip() != std_no:
+                continue
+            area_item = self.table.item(row, area_col)
+            text = area_item.text().strip() if area_item else ""
+            try:
+                number = float(text)
+            except ValueError:
+                return
+            self._plot_area_syncing = True
+            self.inp_plot_area.setValue(number)
+            self._plot_area_syncing = False
+            return
+
+    def _apply_plot_area_to_rows(self, *args):
+        """把输入框的面积填入当前标准地号的所有检尺行"""
+        if getattr(self, "_plot_area_syncing", False):
+            return
+        std_no = self.combo_plot_no.currentText().strip()
+        std_col = self._column_index("标准地号")
+        area_col = self._column_index("标准地面积")
+        if not std_no or std_col < 0 or area_col < 0:
+            return
+        text = self._format_area(self.inp_plot_area.value())
+        changed = False
+        self._plot_area_syncing = True
+        for row in range(self.table.rowCount()):
+            std_item = self.table.item(row, std_col)
+            if std_item is None or std_item.text().strip() != std_no:
+                continue
+            area_item = self.table.item(row, area_col)
+            if area_item is None:
+                self.table.setItem(row, area_col, QTableWidgetItem(text))
+                changed = True
+            elif area_item.text().strip() != text:
+                area_item.setText(text)
+                changed = True
+        self._plot_area_syncing = False
+        if changed:
+            self._on_data_changed()
+
+    def _add_survey_row(self):
+        """新增检尺行：自动带上当前选中的标准地号与标准地面积"""
+        row = self.table.rowCount()
+        self.table.insertRow(row)
+        self._plot_area_syncing = True
+        std_no = self.combo_plot_no.currentText().strip() or "1"
+        self._set_table_item(row, "标准地号", std_no)
+        self._set_table_item(row, "标准地面积", self._format_area(self.inp_plot_area.value()))
+        self._plot_area_syncing = False
+
+    def _on_table_item_changed(self, item):
+        """表格里手改标准地号时，同步刷新标准地号下拉框"""
+        if getattr(self, "_plot_area_syncing", False):
+            return
+        std_col = self._column_index("标准地号")
+        if std_col >= 0 and item.column() == std_col:
+            self._refresh_plot_no_combo()
+
     def delete_selected_rows_or_columns(self):
         """删除选中的检尺行，或删除选中的实测字段列。"""
         selection = self.table.selectionModel()
@@ -661,11 +791,11 @@ class SubcompCard(QFrame):
         selected_rows = sorted({index.row() for index in selection.selectedRows()})
 
         if selected_columns:
-            protected = [self.table.horizontalHeaderItem(col).text() for col in selected_columns if col < 7]
+            protected = [self.table.horizontalHeaderItem(col).text() for col in selected_columns if col < 8]
             if protected:
                 QMessageBox.warning(
                     self, "无法删除字段",
-                    "标准地号、树种、径阶、检尺类型和株数是计算必需字段，不能删除。\n"
+                    "标准地号、标准地面积、树种、径阶、检尺类型和株数是计算必需字段，不能删除。\n"
                     "请只选择胸径或树高实测字段列。"
                 )
                 return
@@ -694,6 +824,7 @@ class SubcompCard(QFrame):
                 return
             for row in reversed(selected_rows):
                 self.table.removeRow(row)
+            self._refresh_plot_no_combo()
             self._on_data_changed()
             return
 
@@ -764,26 +895,43 @@ class SubcompCard(QFrame):
             
             # 收集检尺数据
             survey = []
+            std_col = self._column_index("标准地号")
+            area_col = self._column_index("标准地面积")
+            species_col = self._column_index("检尺树种")
+            diameter_col = self._column_index("径阶(cm)")
+            type_col = self._column_index("检尺类型")
+            used_col = self._column_index("用材株数")
+            half_col = self._column_index("半用材株数")
+            fuel_col = self._column_index("薪材株数")
             for i in range(self.table.rowCount()):
-                # 径阶在 col 2
-                d_item = self.table.item(i, 2)
+                d_item = self.table.item(i, diameter_col) if diameter_col >= 0 else None
                 if not d_item or not d_item.text().strip():
                     continue
                 
                 d_text = d_item.text().strip()
                 try:
-                    std_id = (self.table.item(i, 0) or QTableWidgetItem("1")).text()
-                    # 检尺树种 (col 1) — 默认使用优势树种
-                    survey_species = (self.table.item(i, 1) or QTableWidgetItem("")).text().strip()
+                    std_id = (self.table.item(i, std_col) or QTableWidgetItem("1")).text()
+                    # 标准地面积：逐行读取，留空时用顶部输入框的面积
+                    row_area = 0.0
+                    if area_col >= 0:
+                        area_text = (self.table.item(i, area_col) or QTableWidgetItem("")).text().strip()
+                        try:
+                            row_area = float(area_text)
+                        except ValueError:
+                            row_area = 0.0
+                    if row_area <= 0:
+                        row_area = float(basic['plot_area'] or 0)
+                    # 检尺树种 — 默认使用优势树种
+                    survey_species = (self.table.item(i, species_col) or QTableWidgetItem("")).text().strip()
                     if not survey_species:
                         survey_species = basic.get('优势树种', '杉木')
-                    # 检尺类型 (col 3) — 默认"采伐"
-                    survey_type = (self.table.item(i, 3) or QTableWidgetItem("")).text().strip()
+                    # 检尺类型 — 默认"采伐"
+                    survey_type = (self.table.item(i, type_col) or QTableWidgetItem("")).text().strip()
                     if not survey_type:
                         survey_type = "采伐"
-                    u_count = int((self.table.item(i, 4) or QTableWidgetItem("0")).text().strip() or 0)
-                    h_count = int((self.table.item(i, 5) or QTableWidgetItem("0")).text().strip() or 0)
-                    f_count = int((self.table.item(i, 6) or QTableWidgetItem("0")).text().strip() or 0)
+                    u_count = int((self.table.item(i, used_col) or QTableWidgetItem("0")).text().strip() or 0)
+                    h_count = int((self.table.item(i, half_col) or QTableWidgetItem("0")).text().strip() or 0)
+                    f_count = int((self.table.item(i, fuel_col) or QTableWidgetItem("0")).text().strip() or 0)
                     
                     if u_count + h_count + f_count == 0:
                         continue
@@ -804,6 +952,8 @@ class SubcompCard(QFrame):
                     
                     survey.append({
                         "标准地号": int(std_id),
+                        "标准地面积": row_area,
+                        "plot_area": row_area,
                         "径阶(cm)": float(d_text),
                         "检尺树种": survey_species,
                         "检尺类型": survey_type,
@@ -819,6 +969,13 @@ class SubcompCard(QFrame):
                     })
                 except ValueError:
                     continue
+
+            # 样地总面积 = 各标准地面积之和（不同标准地面积可以不同）
+            plot_areas = {}
+            for row in survey:
+                plot_areas[row["标准地号"]] = float(row["plot_area"])
+            if plot_areas:
+                basic['plot_area'] = round(sum(plot_areas.values()), 2)
             
             # 收集更新信息
             update = {}
@@ -881,11 +1038,19 @@ class SubcompCard(QFrame):
             if columns:
                 self.table.setColumnCount(len(columns))
                 self.table.setHorizontalHeaderLabels(columns)
+            # 兼容旧记录：没有“标准地面积”列时补上一列
+            if self._column_index("标准地面积") < 0:
+                self.table.insertColumn(1)
+                self.table.setHorizontalHeaderItem(1, QTableWidgetItem("标准地面积"))
+                self.table.setColumnWidth(1, 90)
+            self._plot_area_syncing = True
             self.table.setRowCount(0)
             for r in survey:
                 row = self.table.rowCount()
                 self.table.insertRow(row)
                 std_id = r.get("标准地号", r.get("BZDH", 1))
+                row_area = r.get("标准地面积", r.get("plot_area", ""))
+                area_text = self._format_area(row_area) if row_area not in (None, "") else ""
                 d_class = r.get("径阶(cm)", r.get("JJ", ""))
                 survey_species = r.get("检尺树种", r.get("species", ""))
                 survey_type = r.get("检尺类型", "")
@@ -920,13 +1085,16 @@ class SubcompCard(QFrame):
                     h3 = fmt_sample(r.get("树高3", r.get("H3", "")))
                 
                 for name, value in (
-                    ("标准地号", std_id), ("检尺树种", survey_species),
+                    ("标准地号", std_id), ("标准地面积", area_text),
+                    ("检尺树种", survey_species),
                     ("径阶(cm)", d_class), ("检尺类型", survey_type),
                     ("用材株数", u_count), ("半用材株数", h_count), ("薪材株数", f_count),
                     ("胸径1", d1), ("树高1", h1), ("胸径2", d2),
                     ("树高2", h2), ("胸径3", d3), ("树高3", h3),
                 ):
                     self._set_table_item(row, name, value)
+            self._plot_area_syncing = False
+            self._refresh_plot_no_combo()
             
             update = data.get("update_info", {})
             for key, widget in self.inputs_update.items():
